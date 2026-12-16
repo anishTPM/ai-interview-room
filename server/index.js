@@ -12,7 +12,7 @@ import * as P from './prompts.js';
 import * as mock from './mock.js';
 import * as store from './store.js';
 import * as anamKeys from './anamKeys.js';
-import { umamiTag, withAnalytics } from './analytics.js';
+import { createVisitorCounter, posthogSettings } from './visitorStats.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = express();
@@ -162,14 +162,24 @@ const publicCode = (c) => ({ code: c.code, label: c.label, minutes: c.minutes, q
 
 // ---------------- public API ----------------
 app.get('/api/config', (_req, res) => {
-  res.json({ ...capabilities(), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner });
+  res.json({ ...capabilities(), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner, analytics: posthog.client });
 });
 
-app.get('/api/stats', (_req, res) => {
-  const st = store.getStats();
-  const c = capabilities();
-  res.json({ live: liveCount(), capacity: MAX_LIVE, waiting: waitingCount(), total: st.totalInterviews, completed: st.completedInterviews, since: st.firstAt, videoMinutesLeft: c.avatar ? anamKeys.videoMinutesLeft() : null });
-});
+// PostHog (optional): page analytics in the browser, and visitor counts for the home page.
+// visitors is null when the counts are not set up or PostHog has not answered yet.
+const posthog = posthogSettings(process.env);
+const readVisitors = posthog.query ? createVisitorCounter(posthog.query) : async () => null;
+if (posthog.client) console.log(`[analytics] PostHog page analytics on${posthog.query ? ', with visitor counts' : ''}`);
+
+app.get(
+  '/api/stats',
+  wrap(async (_req, res) => {
+    const st = store.getStats();
+    const c = capabilities();
+    const visitors = await readVisitors();
+    res.json({ live: liveCount(), capacity: MAX_LIVE, waiting: waitingCount(), total: st.totalInterviews, completed: st.completedInterviews, since: st.firstAt, videoMinutesLeft: c.avatar ? anamKeys.videoMinutesLeft() : null, visitors });
+  }),
+);
 
 app.post('/api/code', codeCheckLimit, (req, res) => {
   const c = store.findCode(req.body.code);
@@ -513,11 +523,8 @@ app.post('/api/admin/sessions/:id/stop', (req, res) => {
 // ---------------- production: serve the built frontend ----------------
 const dist = path.join(ROOT, 'dist');
 if (fs.existsSync(dist)) {
-  // Read the page once, with the optional analytics tag added (see server/analytics.js).
-  const page = withAnalytics(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), umamiTag(process.env));
-  if (page.includes('data-website-id')) console.log('[analytics] Umami is on');
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
-  app.get(/^(?!\/api).*/, (_req, res) => res.type('html').set('Cache-Control', 'no-cache').send(page));
+  app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
 await detectReasoningControl();

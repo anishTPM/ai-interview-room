@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from './lib/api.js';
+import { startAnalytics } from './lib/analytics.js';
 import { clear, goTo, load, save } from './lib/persist.js';
 import Landing from './components/Landing.jsx';
 import Room from './components/Room.jsx';
@@ -26,7 +27,10 @@ export default function App() {
     if (isAdmin) return;
     api
       .config()
-      .then(setCfg)
+      .then((c) => {
+        setCfg(c);
+        startAnalytics(c.analytics);
+      })
       .catch(() => setErr('The interview server is not reachable right now. Try again in a minute.'));
   }, [isAdmin]);
 

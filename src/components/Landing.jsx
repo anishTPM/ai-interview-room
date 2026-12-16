@@ -77,6 +77,25 @@ function RoomStatus({ stats }) {
   );
 }
 
+/** People on the site now and unique visitors so far, from PostHog. Hidden when the server has no counts. */
+function SiteVisitors({ visitors }) {
+  if (!visitors) return null;
+  const { live, total } = visitors;
+  const fmt = (n) => n.toLocaleString('en');
+  return (
+    <section className="site-visitors" aria-label="Visitors">
+      <h2 className="label">On the site</h2>
+      <p className="visitors-live">
+        <span className={`live-dot ${live ? 'on' : ''}`} aria-hidden="true" />
+        <span className="tnum">{fmt(live)}</span> {live === 1 ? 'person' : 'people'} here now
+      </p>
+      <p className="rooms-total">
+        <span className="tnum">{fmt(total)}</span> {total === 1 ? 'visitor' : 'visitors'} so far
+      </p>
+    </section>
+  );
+}
+
 const PATHS = { code: '/', jd: '/job', ready: '/ready' };
 
 /** The step the address asks for, if the visitor has got that far; otherwise the furthest step they reached. */
@@ -185,6 +204,7 @@ export default function Landing({ cfg, onReady }) {
         </dl>
 
         <RoomStatus stats={stats} />
+        <SiteVisitors visitors={stats?.visitors} />
 
         {cfg.owner?.name && (
           <p className="credit">
