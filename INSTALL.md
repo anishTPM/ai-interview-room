@@ -33,7 +33,8 @@ At your DNS provider, add an **A record**: `ai-interview.apps` → your VPS publ
    | `ADMIN_TOKEN` | Required. `openssl rand -base64 24` |
    | `MAX_LIVE_SESSIONS` | Interviews at the same time (default 2) |
    | `OWNER_NAME`, `OWNER_URL` | Optional credit, e.g. `Anish`, `https://anish3d.com` |
-   | `UMAMI_WEBSITE_ID`, `UMAMI_DOMAINS` | Optional Umami analytics: the website ID from Umami, and your public host so local runs aren't counted |
+   | `POSTHOG_KEY`, `POSTHOG_HOST` | Optional PostHog page analytics, cookieless. Project API key (`phc_…`) and `https://us.i.posthog.com` or `https://eu.i.posthog.com`. Turn on cookieless tracking in the PostHog project settings |
+   | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_SINCE` | Optional: people here now and total visitors on the home page. Personal API key (`phx_…`) with Query Read only (keep it secret), the project number, and the start date |
 
 5. **Deploy**, then enable **Auto Deploy** so every push to `main` redeploys.
 

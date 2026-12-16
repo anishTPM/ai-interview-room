@@ -62,7 +62,8 @@ Or with Docker: `docker compose up -d --build` with a filled-in `.env` beside `d
 | `ANAM_API_KEY`, `ANAM_AVATAR_ID` | Realistic video avatar. Pick a **half-body** avatar in Anam Lab if you want visible hand movement |
 | `ADMIN_TOKEN` | The `/admin` page |
 | `OWNER_NAME`, `OWNER_URL` | Optional "designed and built by" credit on the page |
-| `UMAMI_WEBSITE_ID`, `UMAMI_DOMAINS`, `UMAMI_SCRIPT_URL` | Optional [Umami](https://umami.is) analytics. Off unless the website ID is set; the tag is added when the server serves the page |
+| `POSTHOG_KEY`, `POSTHOG_HOST` | Optional [PostHog](https://posthog.com) page analytics: cookieless, page views only, loaded after the page |
+| `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_APP_HOST`, `POSTHOG_SINCE` | Optional "people here now" and "visitors so far" on the home page, queried on the server (cached 60 s) |
 
 Live mode turns on automatically when the Agora, LLM and TTS keys are present.
 
