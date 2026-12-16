@@ -33,6 +33,9 @@ services:
       - MAX_LIVE_SESSIONS=${MAX_LIVE_SESSIONS:-2}
       - OWNER_NAME=${OWNER_NAME:-}
       - OWNER_URL=${OWNER_URL:-}
+      - UMAMI_WEBSITE_ID=${UMAMI_WEBSITE_ID:-}
+      - UMAMI_DOMAINS=${UMAMI_DOMAINS:-}
+      - UMAMI_SCRIPT_URL=${UMAMI_SCRIPT_URL:-}
       - DATA_DIR=/app/data
     expose:
       - "3001"

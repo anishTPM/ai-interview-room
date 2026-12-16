@@ -12,6 +12,7 @@ import * as P from './prompts.js';
 import * as mock from './mock.js';
 import * as store from './store.js';
 import * as anamKeys from './anamKeys.js';
+import { umamiTag, withAnalytics } from './analytics.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = express();
@@ -512,8 +513,11 @@ app.post('/api/admin/sessions/:id/stop', (req, res) => {
 // ---------------- production: serve the built frontend ----------------
 const dist = path.join(ROOT, 'dist');
 if (fs.existsSync(dist)) {
+  // Read the page once, with the optional analytics tag added (see server/analytics.js).
+  const page = withAnalytics(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), umamiTag(process.env));
+  if (page.includes('data-website-id')) console.log('[analytics] Umami is on');
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
-  app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  app.get(/^(?!\/api).*/, (_req, res) => res.type('html').set('Cache-Control', 'no-cache').send(page));
 }
 
 await detectReasoningControl();
