@@ -1,13 +1,12 @@
+import { useState } from 'react';
 import { Icon, Stamp } from './Marks.jsx';
 import { Knots } from './Panels.jsx';
+import { callFigures } from '../lib/stats.js';
 
-const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0);
-const med = (a) => {
-  if (!a.length) return 0;
-  const s = [...a].sort((x, y) => x - y);
-  return s[Math.floor(s.length / 2)];
-};
 const SIGNAL_RED = { 'lean no': true, no: true };
+const STAR = ['situation', 'task', 'action', 'result'];
+/** Each list in the report shows at most this many items; the full report is in the PDF. */
+const TOP = 3;
 
 const Ticks = ({ n, label }) => (
   <span className="ticks" role="img" aria-label={`${label || 'Score'} ${n} of 5`}>
@@ -17,20 +16,111 @@ const Ticks = ({ n, label }) => (
   </span>
 );
 
+/** Text cut to a few lines, with a toggle to read the rest. */
+function More({ text, lines = 2, className = '' }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  const long = text.length > lines * 90;
+  return (
+    <p className={`more ${className}`}>
+      <span className={open || !long ? '' : `clamp clamp-${lines}`}>{text}</span>
+      {long && (
+        <button type="button" className="more-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? 'Less' : 'More'}
+        </button>
+      )}
+    </p>
+  );
+}
+
+function QuestionCard({ q, plan, jd, rs, followups }) {
+  const [open, setOpen] = useState(false);
+  const used = followups[q.id] || 0;
+  return (
+    <article className={`qcard ${q.answered ? '' : 'unanswered'}`}>
+      <header className="qcard-head">
+        <span className="id">{q.id}</span>
+        <span className="label">{plan.competency}</span>
+        <Ticks n={q.score} label={`${q.id} score`} />
+      </header>
+      <p className="qcard-q">{plan.question}</p>
+      <More className="qcard-a" text={q.answered ? q.answer_summary : 'Not answered in the time available.'} lines={2} />
+      <div className="qcard-meta">
+        <span className="star" aria-label="STAR structure">
+          {STAR.map((k) => (
+            <span key={k} className={q.star?.[k] ? 'on' : ''}>
+              <i />
+              {k[0].toUpperCase()}
+            </span>
+          ))}
+        </span>
+        <span className="lookfor">
+          <Knots used={used} /> {used} of 2 follow-ups
+        </span>
+      </div>
+      {q.better_answer_hint && (
+        <div className="hint">
+          <b>To make it a 5</b>
+          <More text={q.better_answer_hint} lines={2} />
+        </div>
+      )}
+      <button type="button" className="more-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        {open ? 'Hide details' : 'Why this question, strengths and gaps'}
+      </button>
+      {open && (
+        <div className="qcard-details">
+          <div className="prov">
+            {jd(plan.jd_point_id) && (
+              <span>
+                <b>Asked for {plan.jd_point_id}</b> {jd(plan.jd_point_id).text}
+              </span>
+            )}
+            {rs(plan.resume_point_id) && (
+              <span>
+                <b>Because of {plan.resume_point_id}</b> {rs(plan.resume_point_id).text}
+              </span>
+            )}
+          </div>
+          {q.strengths.length > 0 && (
+            <ul className="list-plus">
+              {q.strengths.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          )}
+          {q.gaps.length > 0 && (
+            <ul className="list-minus">
+              {q.gaps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
 export default function Report({ data, onRestart, owner }) {
-  const { report: r, plan, jdPoints, followups = {}, transcript, coach, stats, latencies, mode, session, durationMs } = data;
+  const { report: r, plan, jdPoints, followups = {}, coach, stats, latencies, mode, session, durationMs } = data;
+  const [pdfState, setPdfState] = useState('');
   const jd = (id) => jdPoints.find((p) => p.id === id);
   const rs = (id) => plan.resume_highlights.find((p) => p.id === id);
   const qPlan = (id) => plan.questions.find((q) => q.id === id);
   const fuTotal = Object.values(followups).reduce((a, b) => a + b, 0);
+  const calls = callFigures({ mode, stats, latencies });
 
-  const download = () => {
-    const lines = transcript.map((t) => `[${t.questionId || '-'}] ${t.role === 'user' ? session.candidateName : session.interviewerName}: ${t.text}`);
-    const blob = new Blob([JSON.stringify({ session: { role: session.role, company: session.company }, plan, report: r, transcript: lines, coach }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `interview-record-${Date.now()}.json`;
-    a.click();
+  const downloadPdf = async () => {
+    setPdfState('busy');
+    try {
+      const { buildReportPdf } = await import('../lib/reportPdf.js');
+      const doc = await buildReportPdf(data, { site: window.location.origin, now: new Date() });
+      doc.save(`interview-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+      setPdfState('');
+    } catch (e) {
+      console.error(e);
+      setPdfState('The PDF could not be created. Try again, or use your browser’s Print → Save as PDF.');
+    }
   };
 
   return (
@@ -41,24 +131,29 @@ export default function Report({ data, onRestart, owner }) {
         </a>
         <span className="label">Your report</span>
         <div className="acts">
-          <button className="btn-line" onClick={download}>
+          <button className="btn-line" onClick={downloadPdf} disabled={pdfState === 'busy'}>
             <Icon name="download" />
-            Download report
+            {pdfState === 'busy' ? 'Preparing PDF…' : 'Download PDF'}
           </button>
           <button className="btn-ribbon" onClick={onRestart}>
             Practice again
           </button>
         </div>
       </header>
+      {pdfState && pdfState !== 'busy' && (
+        <p className="error" role="alert">
+          {pdfState}
+        </p>
+      )}
 
       <section className="verdict">
+        <div className="score">
+          <span className="figure">{r.overall_score}</span>
+          <span className="label">out of 100</span>
+        </div>
         <div>
-          <div className="score">
-            <span className="figure">{r.overall_score}</span>
-            <span className="label">out of 100</span>
-          </div>
           <h1 className="display">{r.headline}</h1>
-          <p>{r.summary}</p>
+          <More text={r.summary} lines={3} />
           <div className="meta-line">
             <span>
               {session.role}
@@ -70,21 +165,21 @@ export default function Report({ data, onRestart, owner }) {
             <span>Interviewed by {session.interviewerName}</span>
           </div>
         </div>
-        <Stamp rim="· HIRING SIGNAL · HIRING SIGNAL ·" center={r.hire_signal.toUpperCase()} red={!!SIGNAL_RED[r.hire_signal]} size={210} rotate={-10} label={`Hiring signal: ${r.hire_signal}`} />
+        <Stamp rim="· HIRING SIGNAL · HIRING SIGNAL ·" center={r.hire_signal.toUpperCase()} red={!!SIGNAL_RED[r.hire_signal]} size={140} rotate={-10} label={`Hiring signal: ${r.hire_signal}`} />
       </section>
 
       <div className="cols3">
         <section>
           <h2 className="tab-head">Competencies</h2>
-          <table className="ledger">
+          <table className="ledger compact">
             <tbody>
               {r.competencies.map((c) => (
                 <tr key={c.name}>
                   <td>
                     {c.name}
-                    <div className="note" style={{ marginTop: '0.2rem' }}>
+                    <span className="clamp clamp-1 note" title={c.evidence}>
                       {c.evidence}
-                    </div>
+                    </span>
                   </td>
                   <td className="v">
                     <Ticks n={c.score} label={c.name} />
@@ -96,133 +191,75 @@ export default function Report({ data, onRestart, owner }) {
         </section>
         <section>
           <h2 className="tab-head">Communication</h2>
-          <table className="ledger">
-            <tbody>
-              {['clarity', 'structure', 'conciseness', 'confidence'].map((k) => (
-                <tr key={k}>
-                  <td style={{ textTransform: 'capitalize' }}>{k}</td>
-                  <td className="v">
-                    <Ticks n={r.communication[k]} label={k} />
-                  </td>
-                </tr>
-              ))}
-              <tr>
-                <td>Speaking pace</td>
-                <td className="v">{coach.wpm ? `${coach.wpm} wpm` : '–'}</td>
-              </tr>
-              <tr>
-                <td>You talking</td>
-                <td className="v">{Math.round(coach.talkRatio * 100)}%</td>
-              </tr>
-              <tr>
-                <td>Filler words</td>
-                <td className="v">{coach.fillerPer100} per 100</td>
-              </tr>
-            </tbody>
-          </table>
-          <p className="note">{r.communication.notes}</p>
+          <dl className="comm">
+            {['clarity', 'structure', 'conciseness', 'confidence'].map((k) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>
+                  <Ticks n={r.communication[k]} label={k} />
+                </dd>
+              </div>
+            ))}
+            <div>
+              <dt>Pace</dt>
+              <dd>{coach.wpm ? `${coach.wpm} wpm` : '–'}</dd>
+            </div>
+            <div>
+              <dt>You talking</dt>
+              <dd>{Math.round(coach.talkRatio * 100)}%</dd>
+            </div>
+            <div>
+              <dt>Fillers</dt>
+              <dd>{coach.fillerPer100} / 100 words</dd>
+            </div>
+          </dl>
+          <More className="note" text={r.communication.notes} lines={2} />
         </section>
         <section>
           <h2 className="tab-head">Strengths and gaps</h2>
           <ul className="list-plus">
-            {r.top_strengths.map((s) => (
-              <li key={s}>{s}</li>
+            {r.top_strengths.slice(0, TOP).map((s) => (
+              <li key={s} className="clamp clamp-2">
+                {s}
+              </li>
             ))}
           </ul>
           <ul className="list-minus">
-            {r.top_improvements.map((s) => (
-              <li key={s}>{s}</li>
+            {r.top_improvements.slice(0, TOP).map((s) => (
+              <li key={s} className="clamp clamp-2">
+                {s}
+              </li>
             ))}
           </ul>
           <h3>Practise next</h3>
           <ul className="list-next">
-            {r.practice_next.map((s) => (
-              <li key={s}>{s}</li>
+            {r.practice_next.slice(0, TOP).map((s) => (
+              <li key={s} className="clamp clamp-2">
+                {s}
+              </li>
             ))}
           </ul>
         </section>
       </div>
 
       <h2 className="tab-head">Question by question</h2>
-      <div style={{ marginBottom: '3.5rem' }}>
+      <div className="qgrid">
         {r.questions.map((q) => {
           const p = qPlan(q.id);
-          if (!p) return null;
-          return (
-            <article key={q.id} className={`record ${q.answered ? '' : 'unanswered'}`}>
-              <div className="record-side">
-                <div className="id">{q.id}</div>
-                <div className="label meta">{p.competency}</div>
-                <Ticks n={q.score} label={`${q.id} score`} />
-                <div className="lookfor" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '0.8rem' }}>
-                  <Knots used={followups[q.id] || 0} />
-                  <span>{followups[q.id] || 0} of 2 follow-ups</span>
-                </div>
-              </div>
-              <div>
-                <p className="record-q">{p.question}</p>
-                <div className="prov">
-                  {jd(p.jd_point_id) && (
-                    <span>
-                      <b>Asked for {p.jd_point_id}</b>
-                      {jd(p.jd_point_id).text}
-                    </span>
-                  )}
-                  {rs(p.resume_point_id) && (
-                    <span>
-                      <b>Because of {p.resume_point_id}</b>
-                      {rs(p.resume_point_id).text}
-                    </span>
-                  )}
-                </div>
-                <div className="record-answer">{q.answered ? q.answer_summary : 'Not answered in the time available.'}</div>
-                <div className="star" aria-label="STAR structure">
-                  {['situation', 'task', 'action', 'result'].map((k) => (
-                    <span key={k} className={q.star?.[k] ? 'on' : ''}>
-                      <i />
-                      {k}
-                    </span>
-                  ))}
-                </div>
-                <div className={q.strengths.length && q.gaps.length ? 'two' : ''}>
-                  {q.strengths.length > 0 && (
-                    <ul className="list-plus">
-                      {q.strengths.map((s) => (
-                        <li key={s}>{s}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {q.gaps.length > 0 && (
-                    <ul className="list-minus">
-                      {q.gaps.map((s) => (
-                        <li key={s}>{s}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <p className="hint">
-                  <b>To make it a 5</b>
-                  {q.better_answer_hint}
-                </p>
-              </div>
-            </article>
-          );
+          return p ? <QuestionCard key={q.id} q={q} plan={p} jd={jd} rs={rs} followups={followups} /> : null;
         })}
       </div>
 
       <div className="cols2">
         <section>
           <h2 className="tab-head">Job description coverage</h2>
-          <ul className="cov">
+          <ul className="cov compact">
             {r.jd_coverage.map((c) => (
-              <li key={c.jd_point_id} className={c.status}>
+              <li key={c.jd_point_id} className={c.status} title={c.note}>
                 <span className="line" aria-hidden="true" />
                 <span className="id">{c.jd_point_id}</span>
-                <span>
-                  {jd(c.jd_point_id)?.text}
-                  <span className="st">{c.status}</span>
-                  <span className="nt">{c.note}</span>
-                </span>
+                <span className="clamp clamp-1">{jd(c.jd_point_id)?.text}</span>
+                <span className="st">{c.status}</span>
               </li>
             ))}
           </ul>
@@ -240,30 +277,14 @@ export default function Report({ data, onRestart, owner }) {
         </section>
         <section>
           <h2 className="tab-head">The call, measured by Agora</h2>
-          <table className="ledger">
-            <tbody>
-              <tr>
-                <td>Median response time</td>
-                <td className="v">{latencies.length ? `${(med(latencies) / 1000).toFixed(2)} s` : '–'}</td>
-              </tr>
-              <tr>
-                <td>Slowest turn</td>
-                <td className="v">{latencies.length ? `${(Math.max(...latencies) / 1000).toFixed(2)} s` : '–'}</td>
-              </tr>
-              <tr>
-                <td>Average round trip</td>
-                <td className="v">{mode === 'live' && stats.length ? `${avg(stats.map((s) => s.rtt || 0))} ms` : '–'}</td>
-              </tr>
-              <tr>
-                <td>Average interviewer audio delay</td>
-                <td className="v">{mode === 'live' && stats.length ? `${avg(stats.map((s) => s.agentAudioDelay || 0))} ms` : '–'}</td>
-              </tr>
-              <tr>
-                <td>Average avatar frame rate</td>
-                <td className="v">{mode === 'live' && stats.length ? `${avg(stats.map((s) => s.avatarFps || 0))} fps` : '–'}</td>
-              </tr>
-            </tbody>
-          </table>
+          <dl className="call-figures">
+            {calls.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd className="tnum">{v}</dd>
+              </div>
+            ))}
+          </dl>
           {mode !== 'live' && <p className="note">Rehearsal mode: response time is the language model round trip. Network and media figures are recorded in live interviews.</p>}
         </section>
       </div>

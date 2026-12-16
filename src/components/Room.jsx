@@ -280,7 +280,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
       avatarSeen.current = true;
       api.avatar(session.id, true);
     }
-    if (avatarTrack && avatarRef.current) avatarTrack.play(avatarRef.current, { fit: 'cover' });
+    if (avatarTrack && avatarRef.current) avatarTrack.play(avatarRef.current, { fit: 'contain' });
   }, [avatarTrack, session.id]);
 
   // ---------- résumé handoff ----------
@@ -394,7 +394,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
       </header>
 
       <main className="room-main">
-        <section className="stage">
+        <section className="videos" aria-label="Video">
           <div className="plate">
             <div className="plate-inner">
               {avatarTrack ? (
@@ -416,11 +416,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
                 )}
               </div>
               <ResumeHandoff phase={handoff} fileName={fileName} interviewerName={session.interviewerName} highlights={plan?.resume_highlights} jdCount={session.jdPoints.length} questionCount={plan?.questions.length} />
-              <div className={`selfview ${cam ? '' : 'off'} ${levels.user > 0.08 ? 'talking' : ''}`}>
-                <video ref={selfRef} muted playsInline autoPlay />
-                <span className="who">{names.user}</span>
-              </div>
-
               {phase === 'connecting' && (
                 <div className="overlay">
                   <p className="italic">Connecting you to {session.interviewerName}…</p>
@@ -473,7 +468,35 @@ export default function Room({ cfg, session, onEnd, onExit }) {
               )}
             </div>
           </div>
+          <div className="you-row">
+            <div className={`selftile ${cam ? '' : 'off'} ${levels.user > 0.08 ? 'talking' : ''}`}>
+              <video ref={selfRef} muted playsInline autoPlay />
+              <span className="who">{names.user}</span>
+              {!cam && <span className="cam-off-note">Camera off</span>}
+            </div>
+            <dl className="you-status" aria-label="Your microphone and camera">
+              <div>
+                <dt>Microphone</dt>
+                <dd>{mic ? 'On' : 'Muted'}</dd>
+              </div>
+              <div>
+                <dt>Your voice</dt>
+                <dd>
+                  <span className="voice-meter" aria-hidden="true">
+                    <i style={{ width: `${mic ? Math.min(100, levels.user * 400) : 0}%` }} />
+                  </span>
+                  <span className="sr-only">{levels.user > 0.08 ? 'Speaking' : 'Quiet'}</span>
+                </dd>
+              </div>
+              <div>
+                <dt>Camera</dt>
+                <dd>{cam ? 'On' : 'Off'}</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
 
+        <section className="desk">
           {curQ && phase === 'interview' ? (
             <div className="now-card">
               <span className="qid">{curQ.id}</span>
@@ -544,7 +567,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
               <button className="btn-line">Send</button>
             </form>
           )}
-        </section>
 
         <aside className="side" aria-label="Interview details">
           <nav className="tabs" role="tablist">
@@ -561,6 +583,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
             {tab === 'coach' && <CoachPanel m={coach} plan={plan} />}
           </div>
         </aside>
+        </section>
       </main>
     </div>
   );
