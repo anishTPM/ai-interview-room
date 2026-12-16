@@ -39,6 +39,8 @@ const CLOUD_APP_HOSTS = { 'https://us.i.posthog.com': 'https://us.posthog.com', 
 export function posthogSettings(env) {
   const key = (env.POSTHOG_KEY || '').trim();
   if (!key) return { client: null, query: null };
+  // phs_ is PostHog's secret project key. It must never reach the page, so it is refused by name.
+  if (key.startsWith('phs_')) throw new Error('POSTHOG_KEY is a secret project key (phs_). Use the public Project API key, which starts with phc_.');
   if (!PROJECT_KEY.test(key)) throw new Error('POSTHOG_KEY must be the project API key from PostHog (it starts with phc_).');
   const host = httpsUrl('POSTHOG_HOST', (env.POSTHOG_HOST || '').trim() || 'https://us.i.posthog.com');
   const client = { key, host };
@@ -58,6 +60,29 @@ export function posthogSettings(env) {
   if (Number.isNaN(since)) throw new Error('POSTHOG_SINCE must be a date such as 2026-12-01.');
 
   return { client, query: { appHost, projectId, personalKey, since } };
+}
+
+/**
+ * Like posthogSettings, but a wrong setting never stops the server: analytics is optional, the interviews are not.
+ * If only the visitor-count settings are wrong, page analytics stays on. Every problem is logged.
+ * @param {Record<string, string | undefined>} env
+ * @param {(msg: string) => void} [log]
+ * @returns {{ client: ClientSettings | null, query: QuerySettings | null }}
+ */
+export function safePosthogSettings(env, log = console.error) {
+  try {
+    return posthogSettings(env);
+  } catch (e) {
+    log(`[analytics] ${e.message}`);
+  }
+  try {
+    const client = posthogSettings({ POSTHOG_KEY: env.POSTHOG_KEY, POSTHOG_HOST: env.POSTHOG_HOST }).client;
+    log(client ? '[analytics] Page analytics stays on; visitor counts are off until the setting is fixed.' : '[analytics] PostHog is off until the setting is fixed.');
+    return { client, query: null };
+  } catch {
+    log('[analytics] PostHog is off until the setting is fixed.');
+    return { client: null, query: null };
+  }
 }
 
 /**
