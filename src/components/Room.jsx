@@ -3,6 +3,8 @@ import { api } from '../lib/api.js';
 import { coachMetrics } from '../lib/coach.js';
 import { load, save } from '../lib/persist.js';
 import IllustratedInterviewer from './IllustratedInterviewer.jsx';
+import VoiceOrb from './VoiceOrb.jsx';
+import { useDeviceCheck } from '../lib/useDeviceCheck.js';
 import ResumeHandoff from './ResumeHandoff.jsx';
 import { AgoraStats, CoachPanel, Knots, QuestionRibbon, TranscriptPanel } from './Panels.jsx';
 import { Icon } from './Marks.jsx';
@@ -14,6 +16,7 @@ const TABS = [
   ['agora', 'Call'],
   ['coach', 'Delivery'],
 ];
+const PERMISSION_WORD = { idle: 'Not checked', asking: 'Asking…', ok: 'Allowed', blocked: 'Blocked' };
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 
 /** The countdown, stamped into the room bar. Under a minute it turns red and says so in words. */
@@ -29,14 +32,16 @@ function Countdown({ seconds, total, started }) {
       </svg>
       <div>
         <div className="time">{clock(Math.max(0, seconds))}</div>
-        <div className="state">{!started ? 'Starts when you enter' : seconds <= 0 ? 'Time is up' : low ? 'Wrapping up' : 'Left'}</div>
+        <div className="state">{!started ? 'Starts when you press Start' : seconds <= 0 ? 'Time is up' : low ? 'Wrapping up' : 'Left'}</div>
       </div>
     </div>
   );
 }
 
 export default function Room({ cfg, session, onEnd, onExit }) {
-  const [phase, setPhase] = useState('connecting'); // connecting | lobby | reading | interview | ending | blocked | over
+  // Back after a refresh mid-interview: rejoin straight away. Otherwise wait for the device check and Start.
+  const [resuming] = useState(() => load().joinedId === session.id);
+  const [phase, setPhase] = useState(resuming ? 'connecting' : 'setup'); // setup | queued | connecting | lobby | reading | interview | ending | blocked | over
   const [error, setError] = useState('');
   const [blocked, setBlocked] = useState('');
   const [queuePos, setQueuePos] = useState(0);
@@ -74,6 +79,11 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   const interviewStartedAt = useRef(null);
   const avatarSeen = useRef(false);
   const endingRef = useRef(false);
+  const disposedRef = useRef(false);
+  const joinedRef = useRef(false);
+  const avatarCheckRef = useRef(null);
+  const device = useDeviceCheck(selfRef);
+  const interviewer = session.interviewer || 'video';
 
   const live = cfg.mode === 'live';
   const totalSec = (session.minutes || 10) * 60;
@@ -137,16 +147,14 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   );
 
   // ---------- start the call ----------
-  useEffect(() => {
-    let disposed = false;
+  /** Join the interview: wait in line if the rooms are busy, then connect the call. */
+  const beginCall = async () => {
     let engine;
-    let avatarCheck = null;
-    (async () => {
-      let join;
-      // When every room is busy the server puts this visitor in line; keep asking until it is their turn.
-      while (!disposed) {
+    let join;
+    // When every room is busy the server puts this visitor in line; keep asking until it is their turn.
+    while (!disposedRef.current) {
         try {
-          join = await api.join(session.id, session.ownAnam);
+          join = await api.join(session.id, { interviewer, anam: session.ownAnam });
           break;
         } catch (e) {
           if (e.busy) {
@@ -160,12 +168,14 @@ export default function Room({ cfg, session, onEnd, onExit }) {
           return;
         }
       }
-      if (disposed || !join) return;
+      if (disposedRef.current || !join) return;
+      joinedRef.current = true;
+      save({ joinedId: session.id });
       setPhase('connecting');
       // If the video face never arrives, say so and tell the server (its Anam account may be out of minutes).
       if (join.avatar) {
-        avatarCheck = setTimeout(() => {
-          if (avatarSeen.current || disposed) return;
+        avatarCheckRef.current = setTimeout(() => {
+          if (avatarSeen.current || disposedRef.current) return;
           api.avatar(session.id, false);
           setError(
             join.ownAnam
@@ -222,7 +232,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
           }
         });
         await engine.start();
-        if (disposed) return engine.stop();
+        if (disposedRef.current) return engine.stop();
         if (join.live) engine.cam?.play(selfRef.current, { mirror: true, fit: 'cover' });
         else engine.attachSelfView(selfRef.current);
         if (join.rejoin && join.plan) {
@@ -240,20 +250,32 @@ export default function Room({ cfg, session, onEnd, onExit }) {
         console.error(e);
         setError(e.message || String(e));
       }
-    })();
+  };
+
+  const startInterview = () => {
+    device.stop(); // hand the microphone and camera over to the call
+    setCam(device.cam === 'ok');
+    setPhase('connecting');
+    beginCall();
+  };
+
+  useEffect(() => {
+    disposedRef.current = false;
+    // Back after a refresh: rejoin on the next tick (the call sets state as it connects).
+    if (resuming) queueMicrotask(beginCall);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     // Closing the tab must stop the agent, or it keeps the avatar session (and billing) running.
     // A refresh also fires pagehide, so the server waits 45 seconds before ending; the reloaded page rejoins in time.
-    const leaveSoon = () => navigator.sendBeacon(`/api/session/${session.id}/leave?soon=1`);
-    const leave = () => navigator.sendBeacon(`/api/session/${session.id}/leave`);
+    const leaveSoon = () => joinedRef.current && navigator.sendBeacon(`/api/session/${session.id}/leave?soon=1`);
+    const leave = () => joinedRef.current && navigator.sendBeacon(`/api/session/${session.id}/leave`);
     window.addEventListener('pagehide', leaveSoon);
     return () => {
-      disposed = true;
+      disposedRef.current = true;
       clearInterval(tick);
-      clearTimeout(avatarCheck);
+      clearTimeout(avatarCheckRef.current);
       window.removeEventListener('pagehide', leaveSoon);
       leave();
-      engine?.stop();
+      engineRef.current?.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -378,6 +400,8 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   const curQ = plan?.questions.find((q) => q.id === currentId);
   const jdOf = (id) => session.jdPoints.find((p) => p.id === id);
   const rsOf = (id) => plan?.resume_highlights.find((p) => p.id === id);
+  const userLevel = phase === 'setup' ? device.level : levels.user;
+  const showCam = phase === 'setup' ? device.cam === 'ok' : cam;
   const stateWord = shownState === 'speaking' ? 'Speaking' : shownState === 'thinking' ? 'Thinking' : shownState === 'reading' ? 'Reading your résumé' : 'Listening';
 
   return (
@@ -399,6 +423,8 @@ export default function Room({ cfg, session, onEnd, onExit }) {
             <div className="plate-inner">
               {avatarTrack ? (
                 <div ref={avatarRef} className="avatar-video" />
+              ) : interviewer === 'voice' ? (
+                <VoiceOrb name={session.interviewerName} state={shownState} level={levels.agent} />
               ) : (
                 <div className="illustrated">
                   <IllustratedInterviewer state={shownState} level={levels.agent} userLevel={levels.user} />
@@ -416,6 +442,48 @@ export default function Room({ cfg, session, onEnd, onExit }) {
                 )}
               </div>
               <ResumeHandoff phase={handoff} fileName={fileName} interviewerName={session.interviewerName} highlights={plan?.resume_highlights} jdCount={session.jdPoints.length} questionCount={plan?.questions.length} />
+              {phase === 'setup' && (
+                <div className="overlay setup-overlay">
+                  <div className="setup">
+                    <h2 className="display">Get ready</h2>
+                    <p>Allow your microphone{interviewer === 'voice' ? '' : ' and camera'}, say something to see the bar move, then start. Your {session.minutes}-minute clock starts when you press Start.</p>
+                    <dl className="setup-checks">
+                      <div>
+                        <dt>Microphone</dt>
+                        <dd className={device.mic === 'ok' ? 'ok' : device.mic === 'blocked' ? 'bad' : ''}>{PERMISSION_WORD[device.mic]}</dd>
+                      </div>
+                      <div>
+                        <dt>Your voice</dt>
+                        <dd>
+                          <span className="voice-meter" aria-hidden="true">
+                            <i style={{ width: `${Math.min(100, device.level * 400)}%` }} />
+                          </span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Camera</dt>
+                        <dd className={device.cam === 'ok' ? 'ok' : ''}>{device.cam === 'blocked' ? 'Off (optional)' : PERMISSION_WORD[device.cam]}</dd>
+                      </div>
+                    </dl>
+                    {device.mic === 'blocked' && (
+                      <p className="note">
+                        Your browser blocked the microphone. Allow it from the icon at the left of the address bar, then press Check again.
+                        {live ? '' : ' In this rehearsal you can also type your answers.'}
+                      </p>
+                    )}
+                    <div className="setup-acts">
+                      <button className="btn-line" onClick={device.check} disabled={device.mic === 'asking'}>
+                        <Icon name="mic" />
+                        {device.mic === 'idle' ? 'Allow microphone and camera' : 'Check again'}
+                      </button>
+                      <button className="btn-ribbon" onClick={startInterview} disabled={device.mic !== 'ok' && (live || device.mic !== 'blocked')}>
+                        Start interview
+                        <Icon name="arrow" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
               {phase === 'connecting' && (
                 <div className="overlay">
                   <p className="italic">Connecting you to {session.interviewerName}…</p>
@@ -469,28 +537,28 @@ export default function Room({ cfg, session, onEnd, onExit }) {
             </div>
           </div>
           <div className="you-row">
-            <div className={`selftile ${cam ? '' : 'off'} ${levels.user > 0.08 ? 'talking' : ''}`}>
+            <div className={`selftile ${showCam ? '' : 'off'} ${userLevel > 0.08 ? 'talking' : ''}`}>
               <video ref={selfRef} muted playsInline autoPlay />
               <span className="who">{names.user}</span>
-              {!cam && <span className="cam-off-note">Camera off</span>}
+              {!showCam && <span className="cam-off-note">Camera off</span>}
             </div>
             <dl className="you-status" aria-label="Your microphone and camera">
               <div>
                 <dt>Microphone</dt>
-                <dd>{mic ? 'On' : 'Muted'}</dd>
+                <dd>{phase === 'setup' ? PERMISSION_WORD[device.mic] : mic ? 'On' : 'Muted'}</dd>
               </div>
               <div>
                 <dt>Your voice</dt>
                 <dd>
                   <span className="voice-meter" aria-hidden="true">
-                    <i style={{ width: `${mic ? Math.min(100, levels.user * 400) : 0}%` }} />
+                    <i style={{ width: `${mic ? Math.min(100, userLevel * 400) : 0}%` }} />
                   </span>
-                  <span className="sr-only">{levels.user > 0.08 ? 'Speaking' : 'Quiet'}</span>
+                  <span className="sr-only">{userLevel > 0.08 ? 'Speaking' : 'Quiet'}</span>
                 </dd>
               </div>
               <div>
                 <dt>Camera</dt>
-                <dd>{cam ? 'On' : 'Off'}</dd>
+                <dd>{showCam ? 'On' : 'Off'}</dd>
               </div>
             </dl>
           </div>
@@ -531,11 +599,11 @@ export default function Room({ cfg, session, onEnd, onExit }) {
           )}
 
           <div className="controls">
-            <button className={`btn-line ${mic ? '' : 'on'}`} onClick={toggleMic} aria-pressed={!mic}>
+            <button className={`btn-line ${mic ? '' : 'on'}`} onClick={toggleMic} aria-pressed={!mic} disabled={phase === 'setup'}>
               <Icon name={mic ? 'mic' : 'micOff'} />
               {mic ? 'Mute' : 'Unmute'}
             </button>
-            <button className={`btn-line ${cam ? '' : 'on'}`} onClick={toggleCam} aria-pressed={!cam}>
+            <button className={`btn-line ${cam ? '' : 'on'}`} onClick={toggleCam} aria-pressed={!cam} disabled={phase === 'setup'}>
               <Icon name={cam ? 'cam' : 'camOff'} />
               {cam ? 'Camera off' : 'Camera on'}
             </button>
@@ -552,13 +620,13 @@ export default function Room({ cfg, session, onEnd, onExit }) {
             )}
             <input ref={fileRef} type="file" accept=".pdf,.txt,application/pdf,text/plain" className="sr-file" aria-label="Résumé file, PDF or text" onChange={onResume} tabIndex={-1} />
             <span className="spacer" />
-            <button className="btn-line danger" onClick={endInterview} disabled={['ending', 'connecting', 'queued', 'blocked', 'over'].includes(phase)}>
+            <button className="btn-line danger" onClick={endInterview} disabled={['setup', 'ending', 'connecting', 'queued', 'blocked', 'over'].includes(phase)}>
               <Icon name="end" />
               End interview
             </button>
           </div>
 
-          {!live && !['queued', 'blocked', 'over'].includes(phase) && (
+          {!live && !['setup', 'queued', 'blocked', 'over'].includes(phase) && (
             <form className="typebox" onSubmit={sendTyped}>
               <label className="sr-only" htmlFor="typed">
                 Type your answer

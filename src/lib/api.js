@@ -13,7 +13,8 @@ export const api = {
   stats: () => req('/api/stats'),
   checkCode: (code) => post('/api/code', { code }),
   createSession: (body) => post('/api/session', body),
-  join: (id, anam) => post(`/api/session/${id}/join`, anam ? { anam } : {}),
+  /** @param {string} id @param {{ interviewer?: string, anam?: { apiKey: string, avatarId: string } | null }} [options] */
+  join: (id, { interviewer, anam } = {}) => post(`/api/session/${id}/join`, { interviewer, ...(anam ? { anam } : {}) }),
   avatar: (id, ok) => post(`/api/session/${id}/avatar`, { ok }).catch(() => {}),
   uploadResume: (id, file) => {
     const fd = new FormData();

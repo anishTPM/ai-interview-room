@@ -228,8 +228,10 @@ app.post(
       const rtc = live
         ? { appId: config.agora.appId, channel: s.channel, uid: s.userUid, token: agora.rtcToken(s.channel, s.userUid), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid }
         : null;
-      return res.json({ ...rtc, live, rejoin: true, plan: s.plan || null, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
+      return res.json({ ...rtc, live, rejoin: true, plan: s.plan || null, interviewer: s.interviewer, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
     }
+    const interviewer = interviewerType(req.body?.interviewer);
+    if (!interviewer) return res.status(400).json({ error: 'Choose the video, illustrated or voice-only interviewer.' });
     const c = store.findCode(s.code);
     const problem = store.codeProblem(c);
     if (problem) return res.status(403).json({ error: problem });
@@ -242,20 +244,23 @@ app.post(
     const qi = queue.findIndex((q) => q.id === s.id);
     if (qi !== -1) queue.splice(qi, 1);
 
+    s.interviewer = interviewer;
     const live = capabilities().mode === 'live';
     let rtc = null;
     if (live) {
       s.userUid = 2000 + Math.floor(Math.random() * 7000);
       const greeting = `Hi ${s.candidateName.split(' ')[0]}! I'm ${s.interviewerName}, nice to meet you. How's your day going so far?`;
+      // The video avatar runs only when the visitor chose it; illustrated and voice-only use no Anam minutes.
+      const wantsVideo = interviewer === 'video';
       // A visitor may bring their own Anam key for this one interview. It is passed straight to Agora,
       // never stored or logged, and none of the demo's own minutes are counted.
-      const own = ownAnamKey(req.body?.anam);
+      const own = wantsVideo ? ownAnamKey(req.body?.anam) : null;
       if (own === false) return res.status(400).json({ error: 'That Anam key or avatar ID does not look right. Check both, or leave them empty to use the demo interviewer.' });
-      // Otherwise use the first demo account with enough minutes left for this whole interview; none left means voice-only.
-      const key = own || (capabilities().avatar ? anamKeys.pickKey(s.minutes) : null);
+      // Otherwise use the first demo account with enough minutes left for this whole interview; none left means no video.
+      const key = own || (wantsVideo && capabilities().avatar ? anamKeys.pickKey(s.minutes) : null);
       s.anamKeyId = own ? null : key?.id || null;
       s.ownAnam = Boolean(own);
-      if (!own && capabilities().avatar && !key) console.log(`[anam] no account has ${s.minutes} minutes left, running ${s.id.slice(0, 8)} voice-only`);
+      if (wantsVideo && !key) console.log(`[anam] no video available for ${s.id.slice(0, 8)}, running without the avatar`);
       s.agentId = await agora.startAgent({ channel: s.channel, userUid: s.userUid, systemPrompt: P.lobbyPrompt(s), greeting, avatar: key });
       trackAgent(s.agentId);
       console.log(`[agent] started ${s.agentId} in ${s.channel}`);
@@ -274,9 +279,21 @@ app.post(
     scheduleClock(s);
     store.useCode(s.code);
     store.countInterviewStarted();
-    res.json({ ...rtc, live, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
+    res.json({ ...rtc, live, interviewer, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
   }),
 );
+
+const INTERVIEWER_TYPES = ['video', 'illustrated', 'voice'];
+/**
+ * Which interviewer the visitor chose. Missing means 'video' (older pages); anything unknown is rejected.
+ * @param {unknown} value
+ * @returns {'video' | 'illustrated' | 'voice' | null}
+ */
+function interviewerType(value) {
+  if (value == null || value === '') return 'video';
+  const type = String(value);
+  return INTERVIEWER_TYPES.includes(type) ? /** @type {'video' | 'illustrated' | 'voice'} */ (type) : null;
+}
 
 /** A visitor's own Anam key: null when not given, false when malformed, else { apiKey, avatarId }. */
 function ownAnamKey(given) {

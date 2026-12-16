@@ -33,12 +33,23 @@ const SAMPLE_RIBBON = [
 ];
 
 /** Video while an Anam account still has minutes for this length of interview, otherwise voice. */
-function interviewerKind(cfg, stats, terms) {
-  if (cfg.mode !== 'live') return 'rehearsal voice';
-  if (!cfg.avatar) return 'live voice';
+/** Whether the demo's own video minutes can cover an interview of this length. */
+function demoVideoAvailable(cfg, stats, terms) {
+  if (cfg.mode !== 'live' || !cfg.avatar) return false;
   const left = stats?.videoMinutesLeft;
-  if (left == null) return 'live video';
-  return left >= (terms?.minutes || 5) + 1 ? 'live video' : 'live voice (video minutes used up this month)';
+  return left == null || left >= (terms?.minutes || 5) + 1;
+}
+
+const INTERVIEWERS = {
+  video: { title: 'Video interviewer', line: 'A realistic person on video. Uses video minutes.' },
+  illustrated: { title: 'Illustrated interviewer', line: 'An animated drawing that speaks, nods and reacts.' },
+  voice: { title: 'Voice only', line: 'Just her voice, with a simple sound visual. Lightest on your connection.' },
+};
+
+function interviewerKind(cfg, stats, terms, chosen) {
+  if (chosen) return INTERVIEWERS[chosen].title.toLowerCase().replace(' interviewer', '');
+  if (cfg.mode !== 'live') return 'rehearsal voice';
+  return demoVideoAvailable(cfg, stats, terms) ? 'live video' : 'live voice (video minutes used up this month)';
 }
 
 /** How busy the interview rooms are, in plain words, plus how many interviews have been held. */
@@ -86,19 +97,24 @@ export default function Landing({ cfg, onReady }) {
   const [session, setSession] = useState(saved.session || null);
   const [step, setStep] = useState(() => stepFromPath(terms, session)); // code | jd | ready
   const [own, setOwn] = useState({ open: Boolean(saved.ownOpen), apiKey: '', avatarId: '' });
+  const [picked, setPicked] = useState(saved.interviewer || null); // video | illustrated | voice
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   // Each step has its own address, so refresh and Back work. Progress is kept for 30 minutes.
+  const demoVideo = demoVideoAvailable(cfg, stats, terms);
+  const videoPossible = cfg.mode === 'live'; // with the demo's minutes, or the visitor's own Anam key
+  const chosen = picked && (picked !== 'video' || videoPossible) ? picked : demoVideo ? 'video' : 'illustrated';
+
   const firstStep = useRef(true);
   useEffect(() => {
     goTo(PATHS[step], !firstStep.current); // the first render only corrects the address, without a history entry
     firstStep.current = false;
   }, [step]);
   useEffect(() => {
-    save({ landing: { code, terms, form, session, ownOpen: own.open } });
-  }, [code, terms, form, session, own.open]);
+    save({ landing: { code, terms, form, session, ownOpen: own.open, interviewer: picked } });
+  }, [code, terms, form, session, own.open, picked]);
   useEffect(() => {
     const onPop = () => setStep(stepFromPath(terms, session));
     window.addEventListener('popstate', onPop);
@@ -164,7 +180,7 @@ export default function Landing({ cfg, onReady }) {
           </div>
           <div>
             <dt>Interviewer</dt>
-            <dd>{form.interviewerName || 'Maya'}, {interviewerKind(cfg, stats, terms)}</dd>
+            <dd>{form.interviewerName || 'Maya'}, {interviewerKind(cfg, stats, terms, step === 'ready' ? chosen : null)}</dd>
           </div>
         </dl>
 
@@ -301,20 +317,31 @@ export default function Landing({ cfg, onReady }) {
                 </li>
               ))}
             </ul>
-            <p className="muted" style={{ maxWidth: '62ch' }}>
-              When you enter, the {terms.minutes}-minute clock starts. {session.interviewerName} will say hello and ask for your résumé (PDF or text). Allow microphone access{cfg.avatar ? ' and camera if you like' : ''}.
-            </p>
-            {err && (
-              <p className="error busy-note" role="alert">
-                {err}
-              </p>
-            )}
-            {cfg.mode === 'live' && (
-              <details className="own-key" open={own.open} onToggle={(e) => {
+            <fieldset className="choose-interviewer">
+              <legend className="tab-head">Choose your interviewer</legend>
+              {Object.entries(INTERVIEWERS).map(([key, info]) => {
+                const disabled = key === 'video' && !videoPossible;
+                const note =
+                  key !== 'video' ? null : !videoPossible ? 'Available in live interviews only.' : demoVideo ? null : 'The demo video minutes are used up this month. Add your own Anam key below to use video.';
+                return (
+                  <label key={key} className={`pick ${chosen === key ? 'on' : ''} ${disabled ? 'off' : ''}`}>
+                    <input type="radio" name="interviewer" value={key} checked={chosen === key} disabled={disabled} onChange={() => setPicked(key)} />
+                    <span className="pick-mark" aria-hidden="true" />
+                    <span className="pick-body">
+                      <b>{info.title}</b>
+                      <span>{info.line}</span>
+                      {note && <span className="pick-note">{note}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+            {chosen === 'video' && videoPossible && (
+              <details className="own-key" open={own.open || !demoVideo} onToggle={(e) => {
                   const open = e.currentTarget.open; // read now: React clears currentTarget once the handler returns
                   setOwn((o) => (o.open === open ? o : { ...o, open }));
                 }}>
-                <summary>Use my own Anam avatar key (optional)</summary>
+                <summary>Use my own Anam avatar key {demoVideo ? '(optional)' : ''}</summary>
                 <p className="note">
                   Have an <a href="https://anam.ai" target="_blank" rel="noreferrer">Anam</a> account? Your key and avatar are used for this one interview only. They are sent over HTTPS to start the call and are never saved.
                 </p>
@@ -330,18 +357,27 @@ export default function Landing({ cfg, onReady }) {
                 </div>
               </details>
             )}
+            <p className="muted" style={{ maxWidth: '62ch', marginTop: '1.2rem' }}>
+              Next you'll check your microphone and camera, then press Start. The {terms.minutes}-minute clock starts only then. {session.interviewerName} will say hello and ask for your résumé (PDF or text).
+            </p>
+            {err && (
+              <p className="error busy-note" role="alert">
+                {err}
+              </p>
+            )}
             <div className="form-foot" style={{ marginTop: '1.4rem' }}>
               <button
                 className="btn-ribbon"
                 onClick={() => {
-                  const k = own.apiKey.trim();
-                  const a = own.avatarId.trim();
+                  const k = chosen === 'video' ? own.apiKey.trim() : '';
+                  const a = chosen === 'video' ? own.avatarId.trim() : '';
                   if (Boolean(k) !== Boolean(a)) return setErr('Fill in both the Anam API key and the avatar ID, or leave both empty.');
                   if (k && (k.length < 16 || !/^[\w-]{8,64}$/.test(a))) return setErr('That Anam key or avatar ID does not look right. Check both, or leave them empty.');
-                  onReady({ ...session, ownAnam: k ? { apiKey: k, avatarId: a } : null });
+                  if (chosen === 'video' && !demoVideo && !k) return setErr('Add your own Anam key, or choose the illustrated or voice-only interviewer.');
+                  onReady({ ...session, interviewer: chosen, ownAnam: k ? { apiKey: k, avatarId: a } : null });
                 }}
               >
-                Start interview
+                Go to the room
                 <Icon name="arrow" />
               </button>
               <button className="btn-text" onClick={() => setStep('jd')}>

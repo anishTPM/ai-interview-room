@@ -574,3 +574,53 @@ h3 { font-size: 0.85rem; margin: 0 0 0.75rem; }
   .verdict > :last-child { grid-column: 1 / -1; justify-self: start; width: 110px; height: auto; }
   .qgrid { grid-template-columns: 1fr; }
 }
+
+/* ---------- interviewer choice (ready step) ---------- */
+.choose-interviewer { border: 0; padding: 0; margin: 1.8rem 0 0; max-width: 900px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; }
+.choose-interviewer legend { grid-column: 1 / -1; margin-bottom: 0.9rem; padding: 0; }
+.pick { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.7rem; align-items: start; padding: 0.9rem 1rem; border: 1px solid var(--rule); background: rgba(244, 238, 223, 0.5); cursor: pointer; }
+.pick:hover { border-color: var(--ink-2); }
+.pick.on { border-color: var(--ribbon); box-shadow: inset 0 0 0 1px var(--ribbon); background: rgba(244, 238, 223, 0.9); }
+.pick.off { cursor: not-allowed; opacity: 0.6; }
+.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.pick input:focus-visible + .pick-mark { outline: 2px solid var(--ribbon); outline-offset: 2px; }
+.pick-mark { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--rule); background: var(--paper); }
+.pick.on .pick-mark { border: 2px solid var(--ribbon); background: radial-gradient(circle, var(--ribbon) 0 3.5px, var(--paper) 4px); }
+.pick-body { display: grid; gap: 0.25rem; }
+.pick-body b { font-family: var(--label); font-weight: 600; color: var(--ink); }
+.pick-body span { font-size: 0.9rem; color: var(--ink-2); }
+.pick-body .pick-note { font-size: 0.82rem; color: var(--ribbon-deep); }
+@media (max-width: 900px) { .choose-interviewer { grid-template-columns: 1fr; } }
+
+/* ---------- voice-only interviewer ---------- */
+.voice-orb { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 1.4rem; background: radial-gradient(70% 70% at 50% 45%, #efe5cf 0%, #d6c8aa 100%); }
+.orb-stage { position: relative; width: min(40vh, 260px); aspect-ratio: 1; display: grid; place-items: center; }
+.orb-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--ribbon); transition: transform 90ms linear, opacity 120ms linear; }
+.orb-ring:nth-child(2) { inset: 12%; }
+.orb-ring:nth-child(3) { inset: 24%; }
+.orb-core { position: relative; width: 44%; aspect-ratio: 1; border-radius: 50%; background: var(--ribbon); display: grid; place-items: center; box-shadow: 0 10px 30px -12px rgba(120, 20, 20, 0.6); }
+.orb-initial { font-family: var(--display); font-size: clamp(2rem, 6vh, 3.4rem); color: var(--paper-3); line-height: 1; }
+.voice-orb.listening .orb-core { animation: orb-breathe 3.2s ease-in-out infinite; }
+.orb-think { position: absolute; inset: 6%; border-radius: 50%; border: 2px dashed var(--ink-2); animation: orb-turn 4s linear infinite; }
+.orb-label { margin: 0; font-family: var(--label); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--taupe); }
+@keyframes orb-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+@keyframes orb-turn { to { transform: rotate(360deg); } }
+
+/* ---------- device check before the interview ---------- */
+.setup { max-width: 460px; text-align: left; display: grid; gap: 0.9rem; }
+.setup h2 { font-size: 2rem; margin: 0; }
+.setup p { margin: 0; }
+.setup-checks { margin: 0.3rem 0 0.2rem; display: grid; gap: 0.6rem; }
+.setup-checks div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; gap: 0.8rem; }
+.setup-checks dt { font-family: var(--label); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--taupe); }
+.setup-checks dd { margin: 0; font-family: var(--label); font-weight: 600; }
+.setup-checks dd.ok { color: var(--ok); }
+.setup-checks dd.bad { color: var(--ribbon-deep); }
+.setup-acts { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; margin-top: 0.3rem; }
+.setup p, .overlay .setup p { max-width: none; }
+.setup-overlay { overflow: auto; }
+/* Narrow screens: the video area is a fixed 16:9 strip, too short for the check, so it grows to fit instead. */
+@media (max-width: 1100px) {
+  .plate-inner:has(> .setup-overlay) { aspect-ratio: auto; }
+  .setup-overlay { position: relative; inset: auto; }
+}

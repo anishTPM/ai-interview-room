@@ -107,6 +107,21 @@ test('waiting line, refresh-and-rejoin, leaving and ended interviews', async () 
   await call('POST', `/api/session/${b}/leave`);
 });
 
+test('the visitor picks the interviewer: video, illustrated or voice only', async () => {
+  const s = await newSession();
+  const bad = await call('POST', `/api/session/${s}/join`, { interviewer: 'hologram' });
+  assert.equal(bad.status, 400, 'an unknown interviewer type is refused');
+  assert.equal((await call('GET', '/api/stats')).body.waiting, 0, 'a refused join does not take a place in line');
+  const ok = await call('POST', `/api/session/${s}/join`, { interviewer: 'voice' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.interviewer, 'voice');
+  assert.equal(ok.body.avatar, false, 'voice only never starts the video avatar');
+  const back = await call('POST', `/api/session/${s}/join`, { interviewer: 'video' });
+  assert.equal(back.body.rejoin, true);
+  assert.equal(back.body.interviewer, 'voice', 'a rejoin keeps the original choice');
+  await call('POST', `/api/session/${s}/leave`);
+});
+
 test('unknown sessions get a clear expiry message', async () => {
   const r = await call('POST', '/api/session/does-not-exist/join');
   assert.equal(r.status, 404);
