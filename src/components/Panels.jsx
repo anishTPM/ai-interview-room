@@ -137,7 +137,7 @@ const p90 = (a) => {
 };
 const sec = (ms) => (ms ? `${(ms / 1000).toFixed(2)} s` : '–');
 
-function Trace({ values, max }) {
+function Trace({ values, max = undefined }) {
   const v = values.slice(-60);
   if (v.length < 2) return null;
   const m = max ?? Math.max(1, ...v) * 1.15;

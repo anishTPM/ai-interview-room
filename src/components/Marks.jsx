@@ -14,7 +14,7 @@ const PATHS = {
   stop: 'M6 6h12v12H6z',
 };
 
-export function Icon({ name, className = 'icon', title }) {
+export function Icon({ name, className = 'icon', title = undefined }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden={title ? undefined : true} role={title ? 'img' : undefined}>
       {title && <title>{title}</title>}
@@ -103,7 +103,7 @@ export function Ribbon({ nodes, height = 104 }) {
 }
 
 /** A circular ink stamp with text around the rim and a figure in the middle. */
-export function Stamp({ rim, center, sub, size = 150, red = false, rotate = -8, label }) {
+export function Stamp({ rim, center, sub = undefined, size = 150, red = false, rotate = -8, label }) {
   const id = useId().replace(/:/g, '');
   const r = 58;
   return (

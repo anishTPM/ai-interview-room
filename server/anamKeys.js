@@ -134,7 +134,14 @@ export function resetKey(keyId) {
 }
 
 /** Admin: add an Anam account. The key is stored on the server and never sent back to any browser. */
-export function addKey({ apiKey, avatarId, minutes, label }) {
+/**
+ * @param {object} input
+ * @param {string} input.apiKey
+ * @param {string} input.avatarId
+ * @param {number} [input.minutes] monthly allowance, default 30
+ * @param {string} [input.label]
+ */
+export function addKey({ apiKey, avatarId, minutes = 30, label = '' }) {
   apiKey = String(apiKey || '').trim();
   avatarId = String(avatarId || '').trim();
   minutes = Math.round(Number(minutes) || 30);

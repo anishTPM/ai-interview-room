@@ -60,7 +60,16 @@ export function codeProblem(c) {
 }
 export const findCode = (code) => codes.find((c) => c.code === normalizeCode(code));
 
-export function createCode({ code, label = '', minutes, questions, maxUses = null, expiresAt = null }) {
+/**
+ * @param {object} input
+ * @param {string} [input.code] custom code; a random one when empty
+ * @param {string} [input.label]
+ * @param {number|string} input.minutes 5 or 10
+ * @param {number|string} input.questions 2 or 4
+ * @param {number|string|null} [input.maxUses] null or '' = unlimited
+ * @param {string|null} [input.expiresAt] ISO date
+ */
+export function createCode({ code = '', label = '', minutes, questions, maxUses = null, expiresAt = null }) {
   minutes = Math.round(Number(minutes));
   questions = Math.round(Number(questions));
   // The public demo offers two lengths only: Quick (5 min, 2 questions) and Standard (10 min, 4 questions).

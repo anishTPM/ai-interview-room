@@ -65,6 +65,22 @@ Or with Docker: `docker compose up -d --build` with a filled-in `.env` beside `d
 
 Live mode turns on automatically when the Agora, LLM and TTS keys are present.
 
+## Checks
+
+Run all of them before calling a change done:
+
+```powershell
+npm run check        # lint, type check, tests, production build
+```
+
+| Command | What it does |
+|---|---|
+| `npm run lint` | ESLint, with the React hooks rules |
+| `npm run typecheck` | TypeScript checks the plain JavaScript (`checkJs`), no build step |
+| `npm test` | Node's built-in test runner: access codes, Anam key switching, saved progress, and an offline server run through the waiting line, refresh-and-rejoin and ended interviews |
+
+Tests never touch real data or paid services: each one uses a temporary data folder and blank keys, so the server runs in rehearsal mode.
+
 ## Structure
 
 ```

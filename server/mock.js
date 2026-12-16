@@ -18,9 +18,10 @@ export function mockPlan(s) {
     .slice(0, 8)
     .map((t, i) => ({ id: `R${i + 1}`, text: t.split(' ').slice(0, 14).join(' ') }));
   const jd = s.jdPoints.length ? s.jdPoints : [{ id: 'JD1', text: 'Core responsibilities of the role' }];
+  /** @type {Array<[type: string, competency: string, ask: () => string]>} */
   const templates = [
-    ['warm-up', 'Background', (r) => `To warm up, walk me through your journey so far, and what drew you to a ${s.role} role?`],
-    ['behavioural', 'Delivery', (r) => `Tell me about a time you delivered something complex across several teams. What was your role, and how did it land?`],
+    ['warm-up', 'Background', () => `To warm up, walk me through your journey so far, and what drew you to a ${s.role} role?`],
+    ['behavioural', 'Delivery', () => `Tell me about a time you delivered something complex across several teams. What was your role, and how did it land?`],
     ['situational', 'Stakeholders', () => `Say two senior stakeholders want conflicting things on the same deadline. How would you handle it?`],
     ['role-depth', 'Execution', () => `How do you know a program is going off track before it's obvious to everyone else?`],
     ['behavioural', 'Ownership', () => `Tell me about a decision you made that turned out to be wrong. What did you do next?`],

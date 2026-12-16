@@ -56,7 +56,9 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   const [tab, setTab] = useState('transcript');
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [callStart, setCallStart] = useState(() => Date.now()); // transcript times count from here
+  const [speechOk, setSpeechOk] = useState(true);
   const [typed, setTyped] = useState('');
   const [deadline, setDeadline] = useState(null); // local-clock ms when the interview must end
 
@@ -68,7 +70,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   const planRef = useRef(null);
   const currentRef = useRef(null);
   const agentEndAt = useRef(0);
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef(callStart);
   const interviewStartedAt = useRef(null);
   const avatarSeen = useRef(false);
   const endingRef = useRef(false);
@@ -138,6 +140,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   useEffect(() => {
     let disposed = false;
     let engine;
+    let avatarCheck = null;
     (async () => {
       let join;
       // When every room is busy the server puts this visitor in line; keep asking until it is their turn.
@@ -180,7 +183,10 @@ export default function Room({ cfg, session, onEnd, onExit }) {
         setPlan(join.plan);
         setHandoff('done');
         interviewStartedAt.current = mine?.interviewStartedAt || Date.now();
-        if (mine?.startedAt) startedAt.current = mine.startedAt;
+        if (mine?.startedAt) {
+          startedAt.current = mine.startedAt;
+          setCallStart(mine.startedAt);
+        }
         currentRef.current = mine?.currentId ?? join.plan.questions[0]?.id;
         setCurrentId(currentRef.current);
         setAsked(new Set(mine?.asked || [currentRef.current]));
@@ -200,6 +206,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
           engine = new RehearsalSession(session.id);
         }
         engineRef.current = engine;
+        setSpeechOk(engine.speechSupported !== false);
         engine.on('transcript', onTranscript);
         engine.on('state', setAgentState);
         engine.on('level', setLevels);
@@ -240,7 +247,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
     const leaveSoon = () => navigator.sendBeacon(`/api/session/${session.id}/leave?soon=1`);
     const leave = () => navigator.sendBeacon(`/api/session/${session.id}/leave`);
     window.addEventListener('pagehide', leaveSoon);
-    let avatarCheck = null;
     return () => {
       disposed = true;
       clearInterval(tick);
@@ -275,7 +281,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
       api.avatar(session.id, true);
     }
     if (avatarTrack && avatarRef.current) avatarTrack.play(avatarRef.current, { fit: 'cover' });
-  }, [avatarTrack]);
+  }, [avatarTrack, session.id]);
 
   // ---------- résumé handoff ----------
   const onResume = async (e) => {
@@ -299,6 +305,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
       await wait(Math.min(10, res.plan.resume_highlights.length) * 380 + 1800);
       setHandoff('done');
       setPhase('interview');
+      // eslint-disable-next-line react-hooks/purity -- runs in the résumé upload handler, not during render
       interviewStartedAt.current = Date.now();
       currentRef.current = res.plan.questions[0]?.id;
       setCurrentId(currentRef.current);
@@ -533,7 +540,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
               <label className="sr-only" htmlFor="typed">
                 Type your answer
               </label>
-              <input id="typed" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={engineRef.current?.speechSupported === false ? 'Type your answer (speech recognition is not available in this browser)' : 'Speak, or type your answer here'} />
+              <input id="typed" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={!speechOk ? 'Type your answer (speech recognition is not available in this browser)' : 'Speak, or type your answer here'} />
               <button className="btn-line">Send</button>
             </form>
           )}
@@ -548,7 +555,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
             ))}
           </nav>
           <div className="tab-body" role="tabpanel">
-            {tab === 'transcript' && <TranscriptPanel items={items} startedAt={startedAt.current} names={names} />}
+            {tab === 'transcript' && <TranscriptPanel items={items} startedAt={callStart} names={names} />}
             {tab === 'questions' && <QuestionRibbon plan={plan} jdPoints={session.jdPoints} currentId={currentId} followups={followups} asked={asked} />}
             {tab === 'agora' && <AgoraStats mode={cfg.mode} stats={stats} latencies={latencies} />}
             {tab === 'coach' && <CoachPanel m={coach} plan={plan} />}

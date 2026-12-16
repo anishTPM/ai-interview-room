@@ -7,18 +7,26 @@ const STEPS = ['Received', 'Reading your experience', 'Matching it to the job', 
 export default function ResumeHandoff({ phase, fileName, interviewerName, highlights = [], jdCount = 0, questionCount = 0 }) {
   const [step, setStep] = useState(0);
   const [shown, setShown] = useState(0);
+  const [prevPhase, setPrevPhase] = useState(phase);
+
+  // Reset the checklist when the phase changes, during render rather than in an effect.
+  if (phase !== prevPhase) {
+    setPrevPhase(phase);
+    if (phase === 'reading') setStep(0);
+    if (phase === 'noted') {
+      setStep(4);
+      setShown(0);
+    }
+  }
 
   useEffect(() => {
     if (phase !== 'reading') return;
-    setStep(0);
     const ids = [800, 2600, 4600].map((ms, i) => setTimeout(() => setStep(i + 1), ms));
     return () => ids.forEach(clearTimeout);
   }, [phase]);
 
   useEffect(() => {
     if (phase !== 'noted') return;
-    setStep(4);
-    setShown(0);
     const id = setInterval(() => setShown((n) => (n >= highlights.length ? n : n + 1)), 380);
     return () => clearInterval(id);
   }, [phase, highlights.length]);

@@ -54,6 +54,7 @@ export default function IllustratedInterviewer({ state = 'listening', level = 0,
   useEffect(() => {
     if (state !== 'listening' || userLevel < 0.08 || nodding) return;
     if (Math.random() < 0.04) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-off animation; the timeout below ends it
       setNodding(true);
       setTimeout(() => setNodding(false), 1400);
     }

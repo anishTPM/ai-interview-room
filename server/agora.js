@@ -26,9 +26,7 @@ async function call(path, body) {
     data = { raw: text };
   }
   if (!res.ok) {
-    const err = new Error(`Agora ${path} failed (${res.status}): ${text.slice(0, 400)}`);
-    err.status = res.status;
-    throw err;
+    throw Object.assign(new Error(`Agora ${path} failed (${res.status}): ${text.slice(0, 400)}`), { status: res.status });
   }
   return data;
 }

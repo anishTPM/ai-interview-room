@@ -43,6 +43,7 @@ export default function Admin() {
   }, [token]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load() sets state only after the request resolves
     load();
     const id = setInterval(load, 5000);
     return () => clearInterval(id);
@@ -212,14 +213,14 @@ export default function Admin() {
               <tbody>
                 {!data && (
                   <tr>
-                    <td colSpan="7" className="empty">
+                    <td colSpan={7} className="empty">
                       Loading…
                     </td>
                   </tr>
                 )}
                 {data?.codes.length === 0 && (
                   <tr>
-                    <td colSpan="7" className="empty">
+                    <td colSpan={7} className="empty">
                       No codes yet. Create one above.
                     </td>
                   </tr>
@@ -349,7 +350,7 @@ export default function Admin() {
               </label>
               <label>
                 <span className="label">Minutes per month</span>
-                <input type="number" min="1" value={anamForm.minutes} onChange={(e) => setAnamForm((f) => ({ ...f, minutes: e.target.value }))} required />
+                <input type="number" min="1" value={anamForm.minutes} onChange={(e) => setAnamForm((f) => ({ ...f, minutes: Number(e.target.value) }))} required />
               </label>
               <button className="btn-ribbon" disabled={busy}>
                 Add account

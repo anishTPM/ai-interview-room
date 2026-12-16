@@ -149,8 +149,9 @@ export class LiveSession extends Emitter {
       const ra = c.getRemoteAudioStats();
       const rv = c.getRemoteVideoStats();
       const la = c.getLocalAudioStats();
-      const agentA = ra[this.j.agentUid] || Object.values(ra)[0] || {};
-      const avatarV = rv[this.j.avatarUid] || Object.values(rv)[0] || {};
+      // Empty until the first stats arrive; every field below falls back to 0.
+      const agentA = ra[this.j.agentUid] || Object.values(ra)[0] || /** @type {any} */ ({});
+      const avatarV = rv[this.j.avatarUid] || Object.values(rv)[0] || /** @type {any} */ ({});
       const mine = Object.values(la)[0] || {};
       const agentLevel = this.agentAudio?.getVolumeLevel?.() ?? 0;
       const userLevel = this.mic?.getVolumeLevel?.() ?? 0;

@@ -3,7 +3,7 @@
 import { Emitter } from './emitter.js';
 import { api } from './api.js';
 
-const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+const SR = typeof window !== 'undefined' && (/** @type {any} */ (window).SpeechRecognition || /** @type {any} */ (window).webkitSpeechRecognition);
 
 export class RehearsalSession extends Emitter {
   constructor(sessionId) {
@@ -74,7 +74,7 @@ export class RehearsalSession extends Emitter {
       const done = () => {
         this.emit('transcript', { role: 'assistant', id, text, final: true });
         this.#setState('listening');
-        resolve();
+        resolve(undefined);
       };
       u.onend = done;
       u.onerror = done;
