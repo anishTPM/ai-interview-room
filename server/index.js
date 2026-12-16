@@ -210,7 +210,17 @@ app.post(
   wrap(async (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
-    if (s.joinedAt) return res.status(409).json({ error: 'This interview has already started in another tab.' });
+    if (s.endedAt) return res.status(410).json({ error: 'This interview has ended. Start again with your access code.', ended: true });
+    // A refresh mid-interview: same channel, same uid, a fresh token. The agent is still in the call.
+    if (s.joinedAt) {
+      clearTimeout(s.leftTimer);
+      s.leftTimer = null;
+      const live = capabilities().mode === 'live';
+      const rtc = live
+        ? { appId: config.agora.appId, channel: s.channel, uid: s.userUid, token: agora.rtcToken(s.channel, s.userUid), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid }
+        : null;
+      return res.json({ ...rtc, live, rejoin: true, plan: s.plan || null, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
+    }
     const c = store.findCode(s.code);
     const problem = store.codeProblem(c);
     if (problem) return res.status(403).json({ error: problem });
@@ -383,7 +393,13 @@ app.post('/api/session/:id/avatar', (req, res) => {
 
 app.post('/api/session/:id/leave', (req, res) => {
   const s = sessions.get(req.params.id);
-  if (s && !s.endedAt) finishSession(s, 'left');
+  if (s && !s.endedAt) {
+    // A page refresh also fires this. Wait a little: if the page comes back and rejoins, the interview goes on.
+    if (req.query.soon) {
+      clearTimeout(s.leftTimer);
+      s.leftTimer = setTimeout(() => !s.endedAt && finishSession(s, 'left'), 45000);
+    } else finishSession(s, 'left');
+  }
   res.status(204).end();
 });
 

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { goTo, load, save } from '../lib/persist.js';
 import { api } from '../lib/api.js';
 import { useStats } from '../lib/useStats.js';
 import { Icon, Ribbon } from './Marks.jsx';
@@ -65,17 +66,44 @@ function RoomStatus({ stats }) {
   );
 }
 
+const PATHS = { code: '/', jd: '/job', ready: '/ready' };
+
+/** The step the address asks for, if the visitor has got that far; otherwise the furthest step they reached. */
+function stepFromPath(terms, session) {
+  const p = window.location.pathname.replace(/\/$/, '');
+  if (p === '/ready' && terms && session) return 'ready';
+  if ((p === '/job' || p === '/ready') && terms) return 'jd';
+  if (p === '/room' || p === '/report') return session && terms ? 'ready' : terms ? 'jd' : 'code';
+  return 'code';
+}
+
 export default function Landing({ cfg, onReady }) {
   const stats = useStats();
-  const [step, setStep] = useState('code'); // code | jd | ready
-  const [code, setCode] = useState('');
-  const [terms, setTerms] = useState(null);
-  const [form, setForm] = useState({ candidateName: '', role: '', company: '', jd: '', interviewerName: 'Maya' });
-  const [session, setSession] = useState(null);
-  const [own, setOwn] = useState({ open: false, apiKey: '', avatarId: '' });
+  const saved = useState(() => load().landing || {})[0];
+  const [code, setCode] = useState(saved.code || '');
+  const [terms, setTerms] = useState(saved.terms || null);
+  const [form, setForm] = useState(saved.form || { candidateName: '', role: '', company: '', jd: '', interviewerName: 'Maya' });
+  const [session, setSession] = useState(saved.session || null);
+  const [step, setStep] = useState(() => stepFromPath(terms, session)); // code | jd | ready
+  const [own, setOwn] = useState({ open: Boolean(saved.ownOpen), apiKey: '', avatarId: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  // Each step has its own address, so refresh and Back work. Progress is kept for 30 minutes.
+  const firstStep = useRef(true);
+  useEffect(() => {
+    goTo(PATHS[step], !firstStep.current); // the first render only corrects the address, without a history entry
+    firstStep.current = false;
+  }, [step]);
+  useEffect(() => {
+    save({ landing: { code, terms, form, session, ownOpen: own.open } });
+  }, [code, terms, form, session, own.open]);
+  useEffect(() => {
+    const onPop = () => setStep(stepFromPath(terms, session));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [terms, session]);
 
   const checkCode = async (e) => {
     e.preventDefault();
@@ -282,7 +310,10 @@ export default function Landing({ cfg, onReady }) {
               </p>
             )}
             {cfg.mode === 'live' && (
-              <details className="own-key" open={own.open} onToggle={(e) => setOwn((o) => ({ ...o, open: e.currentTarget.open }))}>
+              <details className="own-key" open={own.open} onToggle={(e) => {
+                  const open = e.currentTarget.open; // read now: React clears currentTarget once the handler returns
+                  setOwn((o) => (o.open === open ? o : { ...o, open }));
+                }}>
                 <summary>Use my own Anam avatar key (optional)</summary>
                 <p className="note">
                   Have an <a href="https://anam.ai" target="_blank" rel="noreferrer">Anam</a> account? Your key and avatar are used for this one interview only. They are sent over HTTPS to start the call and are never saved.

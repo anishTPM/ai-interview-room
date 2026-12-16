@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { coachMetrics } from '../lib/coach.js';
+import { load, save } from '../lib/persist.js';
 import IllustratedInterviewer from './IllustratedInterviewer.jsx';
 import ResumeHandoff from './ResumeHandoff.jsx';
 import { AgoraStats, CoachPanel, Knots, QuestionRibbon, TranscriptPanel } from './Panels.jsx';
@@ -171,6 +172,25 @@ export default function Room({ cfg, session, onEnd, onExit }) {
         }, 20000);
       }
       setDeadline(join.endsAt - (join.serverNow - Date.now()));
+      // Back after a refresh: pick up where the interview was, with the transcript kept in this browser.
+      if (join.rejoin && join.plan) {
+        const kept = load().roomState;
+        const mine = kept?.id === session.id ? kept : null;
+        planRef.current = join.plan;
+        setPlan(join.plan);
+        setHandoff('done');
+        interviewStartedAt.current = mine?.interviewStartedAt || Date.now();
+        if (mine?.startedAt) startedAt.current = mine.startedAt;
+        currentRef.current = mine?.currentId ?? join.plan.questions[0]?.id;
+        setCurrentId(currentRef.current);
+        setAsked(new Set(mine?.asked || [currentRef.current]));
+        setFollowups(mine?.followups || {});
+        setThinkTimes(mine?.thinkTimes || []);
+        if (mine?.items?.length) {
+          itemsRef.current = mine.items;
+          setItems(mine.items);
+        }
+      }
       try {
         if (join.live) {
           const { LiveSession } = await import('../lib/liveSession.js');
@@ -198,8 +218,14 @@ export default function Room({ cfg, session, onEnd, onExit }) {
         if (disposed) return engine.stop();
         if (join.live) engine.cam?.play(selfRef.current, { mirror: true, fit: 'cover' });
         else engine.attachSelfView(selfRef.current);
+        if (join.rejoin && join.plan) {
+          setPhase('interview');
+          setError('You are back in the interview. Carry on where you left off.');
+          setTimeout(() => setError(''), 6000);
+          return;
+        }
         setPhase('lobby');
-        if (!join.live) {
+        if (!join.live && !join.rejoin) {
           await wait(600);
           engine.say(`Hi ${names.user}! I'm ${session.interviewerName}, nice to meet you. Before we get going, could you share your résumé with me? There's a Share résumé button just below.`);
         }
@@ -210,19 +236,38 @@ export default function Room({ cfg, session, onEnd, onExit }) {
     })();
     const tick = setInterval(() => setNow(Date.now()), 1000);
     // Closing the tab must stop the agent, or it keeps the avatar session (and billing) running.
+    // A refresh also fires pagehide, so the server waits 45 seconds before ending; the reloaded page rejoins in time.
+    const leaveSoon = () => navigator.sendBeacon(`/api/session/${session.id}/leave?soon=1`);
     const leave = () => navigator.sendBeacon(`/api/session/${session.id}/leave`);
-    window.addEventListener('pagehide', leave);
+    window.addEventListener('pagehide', leaveSoon);
     let avatarCheck = null;
     return () => {
       disposed = true;
       clearInterval(tick);
       clearTimeout(avatarCheck);
-      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pagehide', leaveSoon);
       leave();
       engine?.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Keep the interview's progress in this browser so a refresh can carry on (and the report keeps the whole transcript).
+  useEffect(() => {
+    if (!plan) return;
+    save({
+      roomState: {
+        id: session.id,
+        items: items.filter((t) => t.final).slice(-300),
+        asked: [...asked],
+        followups,
+        currentId,
+        thinkTimes,
+        interviewStartedAt: interviewStartedAt.current,
+        startedAt: startedAt.current,
+      },
+    });
+  }, [plan, items, asked, followups, currentId, thinkTimes, session.id]);
 
   useEffect(() => {
     if (avatarTrack && !avatarSeen.current) {
