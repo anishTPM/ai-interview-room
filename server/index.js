@@ -28,7 +28,8 @@ const sessions = new Map();
 // ---------------- agents: never leave one running ----------------
 // Agents this server started are recorded on disk, so a restart can stop the ones it orphaned.
 // An orphaned agent keeps its Anam avatar session open (and billing).
-const AGENTS_FILE = path.join(ROOT, '.agents.json');
+// Kept in DATA_DIR: in the Docker image the app folder is read-only for the app's user.
+const AGENTS_FILE = path.join(process.env.DATA_DIR || path.join(ROOT, 'data'), 'agents.json');
 const readAgents = () => {
   try {
     return JSON.parse(fs.readFileSync(AGENTS_FILE, 'utf8'));
@@ -36,7 +37,15 @@ const readAgents = () => {
     return [];
   }
 };
-const writeAgents = (ids) => fs.writeFileSync(AGENTS_FILE, JSON.stringify(ids));
+const writeAgents = (ids) => {
+  // Only a safety net for restarts: failing to save it must never break an interview.
+  try {
+    fs.mkdirSync(path.dirname(AGENTS_FILE), { recursive: true });
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify(ids));
+  } catch (e) {
+    console.warn('[agent] could not save the running-agents list:', e.message);
+  }
+};
 const trackAgent = (id) => writeAgents([...new Set([...readAgents(), id])]);
 const untrackAgent = (id) => writeAgents(readAgents().filter((x) => x !== id));
 async function stopSessionAgent(s) {
