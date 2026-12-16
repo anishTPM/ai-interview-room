@@ -12,7 +12,7 @@ import * as P from './prompts.js';
 import * as mock from './mock.js';
 import * as store from './store.js';
 import * as anamKeys from './anamKeys.js';
-import { createVisitorCounter, posthogSettings } from './visitorStats.js';
+import { createVisitorCounter, safePosthogSettings } from './visitorStats.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = express();
@@ -167,7 +167,8 @@ app.get('/api/config', (_req, res) => {
 
 // PostHog (optional): page analytics in the browser, and visitor counts for the home page.
 // visitors is null when the counts are not set up or PostHog has not answered yet.
-const posthog = posthogSettings(process.env);
+// A wrong PostHog setting is logged and turns analytics off; it never stops the interview site.
+const posthog = safePosthogSettings(process.env);
 const readVisitors = posthog.query ? createVisitorCounter(posthog.query) : async () => null;
 if (posthog.client) console.log(`[analytics] PostHog page analytics on${posthog.query ? ', with visitor counts' : ''}`);
 

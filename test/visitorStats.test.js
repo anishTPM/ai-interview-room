@@ -1,7 +1,7 @@
 // PostHog: settings, the visitor query, caching, and what happens when PostHog fails.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createVisitorCounter, posthogSettings, visitorQuery } from '../server/visitorStats.js';
+import { createVisitorCounter, posthogSettings, safePosthogSettings, visitorQuery } from '../server/visitorStats.js';
 
 const KEY = 'phc_' + 'a1'.repeat(16);
 const PERSONAL = 'phx_' + 'b2'.repeat(16);
@@ -106,4 +106,26 @@ test('when PostHog fails, the last good numbers stay and the problem is logged o
 
 test('with no good answer yet, there is nothing to show', async () => {
   assert.equal(await createVisitorCounter(QUERY, { fetchImpl: fakePostHog(new Error('network down')).fetchImpl, log: () => {} })(), null);
+});
+
+test('a secret phs_ key is refused by name, so it can never be sent to the page', () => {
+  assert.throws(() => posthogSettings({ POSTHOG_KEY: 'phs_' + 'c3'.repeat(24) }), /secret project key \(phs_\).*phc_/);
+});
+
+test('wrong PostHog settings never stop the site: analytics goes off and the problem is logged', () => {
+  const logs = [];
+  const log = (m) => logs.push(m);
+  assert.deepEqual(safePosthogSettings({ POSTHOG_KEY: 'phs_' + 'c3'.repeat(24) }, log), { client: null, query: null });
+  assert.match(logs.join('\n'), /phs_/);
+  assert.ok(!logs.join('\n').includes('c3c3'), 'the key itself is never logged');
+
+  logs.length = 0;
+  const partial = safePosthogSettings({ POSTHOG_KEY: KEY, POSTHOG_PERSONAL_API_KEY: 'wrong', POSTHOG_PROJECT_ID: '1' }, log);
+  assert.deepEqual(partial, { client: { key: KEY, host: 'https://us.i.posthog.com' }, query: null }, 'page analytics stays on');
+  assert.match(logs.join('\n'), /visitor counts are off/);
+
+  logs.length = 0;
+  const ok = safePosthogSettings({ POSTHOG_KEY: KEY, POSTHOG_PERSONAL_API_KEY: PERSONAL, POSTHOG_PROJECT_ID: '1' }, log);
+  assert.ok(ok.client && ok.query);
+  assert.equal(logs.length, 0, 'good settings log nothing');
 });
