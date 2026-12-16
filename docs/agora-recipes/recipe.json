@@ -13,9 +13,9 @@
   "updated": "2026-12-16",
   "difficulty": "Intermediate",
   "media": {
-    "thumbnail": "https://raw.githubusercontent.com/anishTPM/ai-interview-room/COMMIT_SHA/docs/recipe-cover.webp",
+    "thumbnail": "https://raw.githubusercontent.com/anishTPM/ai-interview-room/2629d469fc32a86e45149f5cdb82a303da6b9f1d/docs/recipe-cover.webp",
     "thumbnailAlt": "Interview Room home page: the headline Practice job interviews with AI, an access code field, and a ribbon showing how a question is built from the job post and résumé.",
-    "thumbnailSource": "https://raw.githubusercontent.com/anishTPM/ai-interview-room/COMMIT_SHA/docs/recipe-cover.webp",
+    "thumbnailSource": "https://raw.githubusercontent.com/anishTPM/ai-interview-room/2629d469fc32a86e45149f5cdb82a303da6b9f1d/docs/recipe-cover.webp",
     "demoNote": "English only. Needs a microphone and an access code from the author.",
     "labels": ["Video avatar"]
   }

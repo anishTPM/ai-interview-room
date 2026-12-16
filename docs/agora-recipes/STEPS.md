@@ -2,8 +2,8 @@
 
 Catalog: https://github.com/AgoraIO-Community/agora-recipes (PRs go to the `staging` branch; no Issue first).
 
-1. Push this repo public (`anishTPM/ai-interview-room`, `main`) and note the commit SHA that contains `docs/recipe-cover.webp`.
-2. In `recipe.json` here, replace both `COMMIT_SHA` with that SHA.
+1. Done: the repo is public and the thumbnail is pinned to commit 2629d46.
+2. Done: `recipe.json` already uses that commit.
 3. Fork agora-recipes, then:
    ```powershell
    git clone https://github.com/anishTPM/agora-recipes; cd agora-recipes
