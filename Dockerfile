@@ -2,7 +2,9 @@
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# The npm registry occasionally answers a download with an error npm does not retry (e.g. 409 Conflict).
+# Try the install up to three times before failing the build.
+RUN npm ci || (echo "npm ci failed, retrying in 15s" && sleep 15 && npm ci) || (echo "npm ci failed, retrying in 45s" && sleep 45 && npm ci)
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
