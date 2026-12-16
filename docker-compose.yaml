@@ -1,0 +1,57 @@
+# Coolify: Docker Compose build pack, compose location "/docker-compose.yaml". Leave the domain empty
+# when Nginx Proxy Manager fronts the app; it forwards to the alias "ai-interview-room", port 3001.
+# Plain Docker works too: docker compose up -d --build (with a .env file beside this one).
+# Every ${VAR} shows up in Coolify's Environment Variables tab. Secrets live there, never in Git.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      - AGORA_APP_ID=${AGORA_APP_ID:-}
+      - AGORA_APP_CERTIFICATE=${AGORA_APP_CERTIFICATE:-}
+      - AGORA_CUSTOMER_ID=${AGORA_CUSTOMER_ID:-}
+      - AGORA_CUSTOMER_SECRET=${AGORA_CUSTOMER_SECRET:-}
+      - AGORA_ASR_LANGUAGE=${AGORA_ASR_LANGUAGE:-en-US}
+      - AGORA_VAD_SILENCE_MS=${AGORA_VAD_SILENCE_MS:-}
+      - LLM_URL=${LLM_URL:-https://api.openai.com/v1/chat/completions}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - LLM_ANALYSIS_MODEL=${LLM_ANALYSIS_MODEL:-}
+      - LLM_EXTRA_PARAMS_JSON=${LLM_EXTRA_PARAMS_JSON:-}
+      - TTS_VENDOR=${TTS_VENDOR:-}
+      - TTS_PARAMS_JSON=${TTS_PARAMS_JSON:-}
+      - TTS_RATE=${TTS_RATE:-}
+      - ANAM_API_KEY=${ANAM_API_KEY:-}
+      - ANAM_AVATAR_ID=${ANAM_AVATAR_ID:-}
+      - ANAM_API_KEY_2=${ANAM_API_KEY_2:-}
+      - ANAM_AVATAR_ID_2=${ANAM_AVATAR_ID_2:-}
+      - ANAM_API_KEY_3=${ANAM_API_KEY_3:-}
+      - ANAM_AVATAR_ID_3=${ANAM_AVATAR_ID_3:-}
+      - ANAM_QUALITY=${ANAM_QUALITY:-}
+      - ANAM_MINUTES_PER_KEY=${ANAM_MINUTES_PER_KEY:-30}
+      - ADMIN_TOKEN=${ADMIN_TOKEN:?Set ADMIN_TOKEN (long and random)}
+      - MAX_LIVE_SESSIONS=${MAX_LIVE_SESSIONS:-2}
+      - OWNER_NAME=${OWNER_NAME:-}
+      - OWNER_URL=${OWNER_URL:-}
+      - DATA_DIR=/app/data
+    expose:
+      - "3001"
+    volumes:
+      - interview-data:/app/data   # access codes, counters, Anam minute counts
+    networks:
+      default: {}
+      coolify:
+        aliases:
+          - ai-interview-room       # stable name for Nginx Proxy Manager (container names change on every deploy)
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/stats').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  coolify:
+    external: true
+
+volumes:
+  interview-data:

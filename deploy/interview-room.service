@@ -1,0 +1,29 @@
+# systemd unit for Interview Room.
+# Install:  sudo cp deploy/interview-room.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#           sudo systemctl enable --now interview-room
+# Logs:     journalctl -u interview-room -f
+[Unit]
+Description=Interview Room (AI mock interviewer)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=interview
+WorkingDirectory=/opt/interview-room
+EnvironmentFile=/opt/interview-room/.env
+Environment=NODE_ENV=production
+Environment=API_PORT=3001
+Environment=DATA_DIR=/var/lib/interview-room
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=3
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/interview-room /opt/interview-room
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+# Allow-list: only the app, its deployment and the docs go to Git.
+# Secrets (.env), interview data (data/), design workspaces and local tool folders stay on this machine.
+/*
+!/.gitignore
+!/.dockerignore
+!/.env.example
+!/README.md
+!/INSTALL.md
+!/RECIPE.md
+!/LICENSE
+!/Dockerfile
+!/docker-compose.yaml
+!/package.json
+!/package-lock.json
+!/index.html
+!/vite.config.js
+!/server/
+!/src/
+!/deploy/
+!/docs/
+
+.env
+*.log
+.DS_Store
+Thumbs.db

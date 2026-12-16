@@ -1,0 +1,325 @@
+import { useState } from 'react';
+import { api } from '../lib/api.js';
+import { useStats } from '../lib/useStats.js';
+import { Icon, Ribbon } from './Marks.jsx';
+
+const SAMPLE_JD = `Technical Program Manager, Payments Platform
+
+About the role
+You will drive complex, cross-functional programs across our payments platform, partnering with engineering, product, risk and finance to deliver reliable, secure and scalable payment experiences for millions of customers.
+
+What you'll do
+- Own end-to-end delivery of multi-team programs, from planning and scoping through launch and post-launch review
+- Build and maintain roadmaps, identify cross-team dependencies and manage risks proactively
+- Drive technical discussions on system design trade-offs with senior engineers and architects
+- Define program metrics and communicate status clearly to executives and stakeholders
+- Improve engineering processes and delivery predictability across Agile teams
+- Lead incident follow-ups and reliability initiatives for critical payment flows
+
+What we're looking for
+- 8+ years of program or project management in software, with at least 3 years as a TPM
+- Strong understanding of distributed systems, APIs and payment gateways
+- Proven ability to influence without authority across senior stakeholders
+- Data-driven: comfortable with delivery metrics, forecasting and OKRs
+- Excellent written and verbal communication`;
+
+const SAMPLE_RIBBON = [
+  { k: 'Job post', t: 'Manage cross-team risks', d: 'A line from the job you paste.', state: 'known' },
+  { k: 'Your résumé', t: 'Led a project with several teams', d: 'Something you did.', state: 'known' },
+  { k: 'Question', t: 'Tell me about a risk that nearly delayed a launch.', d: 'Asked because of both.', state: 'known' },
+  { k: 'Follow-up', t: 'What did you do, personally?', d: 'Only if your answer needs more. Two at most.', state: 'inferred' },
+  { k: 'Your report', t: 'Score and tips', d: 'For every answer you gave.', state: 'pending' },
+];
+
+/** Video while an Anam account still has minutes for this length of interview, otherwise voice. */
+function interviewerKind(cfg, stats, terms) {
+  if (cfg.mode !== 'live') return 'rehearsal voice';
+  if (!cfg.avatar) return 'live voice';
+  const left = stats?.videoMinutesLeft;
+  if (left == null) return 'live video';
+  return left >= (terms?.minutes || 5) + 1 ? 'live video' : 'live voice (video minutes used up this month)';
+}
+
+/** How busy the interview rooms are, in plain words, plus how many interviews have been held. */
+function RoomStatus({ stats }) {
+  if (!stats) return <div className="rooms" aria-busy="true" />;
+  const { live, capacity, waiting = 0, total } = stats;
+  const free = Math.max(0, capacity - live);
+  return (
+    <section className="rooms" aria-label="Interview rooms">
+      <h2 className="label">Interview rooms</h2>
+      <div className="room-slots" role="img" aria-label={`${live} of ${capacity} rooms in use`}>
+        {Array.from({ length: capacity }).map((_, i) => (
+          <span key={i} className={`slot ${i < live ? 'busy' : ''}`}>
+            {i < live ? 'In use' : 'Free'}
+          </span>
+        ))}
+      </div>
+      <p className={`rooms-state ${free ? 'ok' : 'full'}`}>
+        {free ? `${free === capacity ? 'All rooms free' : `${free} room free`}. You can start now.` : waiting ? `All rooms busy. ${waiting} ${waiting === 1 ? 'person' : 'people'} waiting. You'll join the line.` : "All rooms busy. You'll be first in line."}
+      </p>
+      <p className="rooms-total">
+        <span className="tnum">{total}</span> {total === 1 ? 'interview' : 'interviews'} so far
+      </p>
+    </section>
+  );
+}
+
+export default function Landing({ cfg, onReady }) {
+  const stats = useStats();
+  const [step, setStep] = useState('code'); // code | jd | ready
+  const [code, setCode] = useState('');
+  const [terms, setTerms] = useState(null);
+  const [form, setForm] = useState({ candidateName: '', role: '', company: '', jd: '', interviewerName: 'Maya' });
+  const [session, setSession] = useState(null);
+  const [own, setOwn] = useState({ open: false, apiKey: '', avatarId: '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const checkCode = async (e) => {
+    e.preventDefault();
+    setErr('');
+    setBusy(true);
+    try {
+      const t = await api.checkCode(code);
+      setTerms(t);
+      setStep('jd');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitJd = async (e) => {
+    e.preventDefault();
+    setErr('');
+    setBusy(true);
+    try {
+      const s = await api.createSession({ ...form, code: terms.code });
+      setSession({ ...s, ...form, code: terms.code });
+      setStep('ready');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e2) {
+      setErr(e2.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  
+  return (
+    <div className="shell">
+      <aside className="rail">
+        <a className="wordmark" href="/" aria-label="Interview Room, home">
+          <span>
+            Interview
+            <br />
+            Room
+          </span>
+        </a>
+
+        <dl className="terms" aria-label="Your session">
+          <div>
+            <dt>Access code</dt>
+            <dd className={terms ? 'tnum' : 'pending'}>{terms ? terms.code : 'Not entered yet'}</dd>
+          </div>
+          <div>
+            <dt>Interview length</dt>
+            <dd className={terms ? '' : 'pending'}>{terms ? `${terms.minutes} minutes` : 'Set by your code'}</dd>
+          </div>
+          <div>
+            <dt>Questions</dt>
+            <dd className={terms ? '' : 'pending'}>{terms ? `${terms.questions}, at most 2 follow-ups each` : 'Set by your code'}</dd>
+          </div>
+          <div>
+            <dt>Interviewer</dt>
+            <dd>{form.interviewerName || 'Maya'}, {interviewerKind(cfg, stats, terms)}</dd>
+          </div>
+        </dl>
+
+        <RoomStatus stats={stats} />
+
+        {cfg.owner?.name && (
+          <p className="credit">
+            Designed and built by {cfg.owner.name}
+            {cfg.owner.url && (
+              <>
+                <br />
+                <a href={cfg.owner.url} target="_blank" rel="noreferrer">
+                  {cfg.owner.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                </a>
+              </>
+            )}
+          </p>
+        )}
+      </aside>
+
+      <main className="main">
+        <a className="wordmark mobile-mark" href="/" aria-hidden="true" tabIndex={-1}>
+          <span>Interview Room</span>
+        </a>
+        {step === 'code' && (
+          <>
+            <h1 className="display hero-title">Practice job interviews with AI.</h1>
+            <p className="italic hero-sub">Paste a job post, share your résumé, and talk to a live AI interviewer. Get a scored report when you finish.</p>
+
+            <form className="checkin" onSubmit={checkCode}>
+              <label className="sr-only" htmlFor="code">
+                Access code
+              </label>
+              <input id="code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Your access code" autoComplete="off" spellCheck="false" required />
+              <button className="btn-ribbon" disabled={busy || !code.trim()}>
+                {busy ? 'Checking…' : 'Start'}
+                <Icon name="arrow" />
+              </button>
+            </form>
+            {err ? (
+              <p className="error" role="alert" style={{ maxWidth: 560, marginTop: '0.9rem' }}>
+                {err}
+              </p>
+            ) : (
+              <p className="checkin-help">Ask {cfg.owner?.name || 'the site owner'} for a code. It sets how long your interview lasts. Use headphones and a mic.</p>
+            )}
+
+            <section className="sample" aria-label="How it works">
+              <div className="sample-tab">How it works</div>
+              <Ribbon nodes={SAMPLE_RIBBON} />
+              <div className="legend">
+                <span>
+                  <i /> Always
+                </span>
+                <span>
+                  <i className="dash" /> If needed
+                </span>
+                <span>
+                  <i className="gapline" /> At the end
+                </span>
+              </div>
+              <p className="sample-note">Example. Your questions come from your own job post and résumé.</p>
+            </section>
+          </>
+        )}
+
+        {step === 'jd' && (
+          <form className="form" onSubmit={submitJd}>
+            <div className="step-head">
+              <h1 className="display step-title">Paste the job post</h1>
+            </div>
+            <p className="italic" style={{ marginTop: '-0.6rem', maxWidth: '60ch' }}>
+              The interviewer asks questions for this exact role.
+            </p>
+            <div className="row2">
+              <label>
+                <span className="label">Your first name</span>
+                <input value={form.candidateName} onChange={set('candidateName')} placeholder="So the interviewer can greet you" required autoComplete="given-name" />
+              </label>
+              <label>
+                <span className="label">Interviewer's name</span>
+                <input value={form.interviewerName} onChange={set('interviewerName')} />
+              </label>
+            </div>
+            <div className="row2">
+              <label>
+                <span className="label">Role</span>
+                <input value={form.role} onChange={set('role')} placeholder="Technical Program Manager" required />
+              </label>
+              <label>
+                <span className="label">Company, optional</span>
+                <input value={form.company} onChange={set('company')} placeholder="Acme Pay" />
+              </label>
+            </div>
+            <label>
+              <span className="label">Job description</span>
+              <textarea value={form.jd} onChange={set('jd')} rows={12} placeholder="Paste the full posting: responsibilities and requirements" required />
+            </label>
+            {err && (
+              <p className="error" role="alert">
+                {err}
+              </p>
+            )}
+            <div className="form-foot">
+              <button className="btn-ribbon" disabled={busy}>
+                {busy ? 'Reading…' : 'Continue'}
+                <Icon name="arrow" />
+              </button>
+              <button type="button" className="btn-text" onClick={() => setForm((f) => ({ ...f, jd: SAMPLE_JD, role: f.role || 'Technical Program Manager', company: f.company || 'Acme Pay' }))}>
+                Use a sample TPM posting
+              </button>
+              <button type="button" className="btn-text" onClick={() => { setStep('code'); setTerms(null); setErr(''); }}>
+                Use a different code
+              </button>
+            </div>
+          </form>
+        )}
+
+        {step === 'ready' && session && (
+          <>
+            <div className="step-head">
+              <h1 className="display step-title">
+                {session.role}
+                {session.company ? <span className="italic" style={{ fontFamily: 'var(--text)', fontSize: '0.45em', display: 'block', marginTop: '0.6rem' }}>at {session.company}</span> : null}
+              </h1>
+            </div>
+            <h2 className="tab-head">What you'll be asked about</h2>
+            <ul className="jd-ledger">
+              {session.jdPoints.map((p) => (
+                <li key={p.id}>
+                  <span className="id">{p.id}</span>
+                  <span>{p.text}</span>
+                  <span className={`w ${p.weight}`}>{p.weight === 'must' ? 'Must have' : 'Nice to have'}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="muted" style={{ maxWidth: '62ch' }}>
+              When you enter, the {terms.minutes}-minute clock starts. {session.interviewerName} will say hello and ask for your résumé (PDF or text). Allow microphone access{cfg.avatar ? ' and camera if you like' : ''}.
+            </p>
+            {err && (
+              <p className="error busy-note" role="alert">
+                {err}
+              </p>
+            )}
+            {cfg.mode === 'live' && (
+              <details className="own-key" open={own.open} onToggle={(e) => setOwn((o) => ({ ...o, open: e.currentTarget.open }))}>
+                <summary>Use my own Anam avatar key (optional)</summary>
+                <p className="note">
+                  Have an <a href="https://anam.ai" target="_blank" rel="noreferrer">Anam</a> account? Your key and avatar are used for this one interview only. They are sent over HTTPS to start the call and are never saved.
+                </p>
+                <div className="row2">
+                  <label>
+                    <span className="label">Anam API key</span>
+                    <input type="password" autoComplete="off" value={own.apiKey} onChange={(e) => setOwn((o) => ({ ...o, apiKey: e.target.value }))} />
+                  </label>
+                  <label>
+                    <span className="label">Avatar ID</span>
+                    <input value={own.avatarId} autoComplete="off" onChange={(e) => setOwn((o) => ({ ...o, avatarId: e.target.value }))} placeholder="From Anam Lab" />
+                  </label>
+                </div>
+              </details>
+            )}
+            <div className="form-foot" style={{ marginTop: '1.4rem' }}>
+              <button
+                className="btn-ribbon"
+                onClick={() => {
+                  const k = own.apiKey.trim();
+                  const a = own.avatarId.trim();
+                  if (Boolean(k) !== Boolean(a)) return setErr('Fill in both the Anam API key and the avatar ID, or leave both empty.');
+                  if (k && (k.length < 16 || !/^[\w-]{8,64}$/.test(a))) return setErr('That Anam key or avatar ID does not look right. Check both, or leave them empty.');
+                  onReady({ ...session, ownAnam: k ? { apiKey: k, avatarId: a } : null });
+                }}
+              >
+                Start interview
+                <Icon name="arrow" />
+              </button>
+              <button className="btn-text" onClick={() => setStep('jd')}>
+                Edit the job
+              </button>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

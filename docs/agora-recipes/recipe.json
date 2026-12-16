@@ -1,0 +1,22 @@
+{
+  "title": "AI Interview Room",
+  "tagline": "Practice job interviews with a live AI video interviewer.",
+  "description": "Paste a job post, share your résumé, and talk to a live AI interviewer with an Anam video avatar. Every question is tied to a line from the job post and a fact from the résumé, follow-ups stay short, and you get a scored report with live transcript and Agora call analytics. Access codes set the interview length, and a waiting line handles busy rooms.",
+  "tags": ["voice-ai", "rtc"],
+  "platforms": ["Web", "React", "Node.js"],
+  "useCases": ["Interview Practice", "Education", "Voice AI"],
+  "capabilities": ["Conversational AI", "Voice Agent", "Agora RTC", "Avatar"],
+  "mainRepoUrl": "https://github.com/anishTPM/ai-interview-room",
+  "recipeUrl": "https://github.com/anishTPM/ai-interview-room/blob/main/README.md",
+  "demoUrl": "https://ai-interview.apps.anish3d.com",
+  "author": "Anish Shah",
+  "updated": "2026-12-16",
+  "difficulty": "Intermediate",
+  "media": {
+    "thumbnail": "https://raw.githubusercontent.com/anishTPM/ai-interview-room/COMMIT_SHA/docs/recipe-cover.webp",
+    "thumbnailAlt": "Interview Room home page: the headline Practice job interviews with AI, an access code field, and a ribbon showing how a question is built from the job post and résumé.",
+    "thumbnailSource": "https://raw.githubusercontent.com/anishTPM/ai-interview-room/COMMIT_SHA/docs/recipe-cover.webp",
+    "demoNote": "English only. Needs a microphone and an access code from the author.",
+    "labels": ["Video avatar"]
+  }
+}
