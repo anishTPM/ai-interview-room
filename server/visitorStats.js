@@ -1,4 +1,4 @@
-// PostHog settings, and site visitor counts for the home page: people here now, and unique visitors in total.
+// PostHog settings, and site counts for the home page: people here now, and page views in total.
 // The page tracking uses the public project key. The counts use a personal API key with Query Read access,
 // which stays on the server: the page only ever sees two numbers.
 // Answers are cached, so a busy page makes at most one PostHog query a minute.
@@ -7,7 +7,7 @@ const LIVE_MINUTES = 5; // the page sends a "still here" event every 2 minutes, 
 const PROJECT_KEY = /^phc_[A-Za-z0-9]{20,}$/;
 const PERSONAL_KEY = /^phx_[A-Za-z0-9]{20,}$/;
 
-/** @typedef {{ live: number, total: number }} Visitors */
+/** @typedef {{ live: number, pageViews: number }} Visitors */
 /** @typedef {{ key: string, host: string }} ClientSettings */
 /** @typedef {{ appHost: string, projectId: string, personalKey: string, since: number }} QuerySettings */
 /**
@@ -86,7 +86,7 @@ export function safePosthogSettings(env, log = console.error) {
 }
 
 /**
- * The one query behind both numbers: distinct visitors seen in the last few minutes, and since the start date.
+ * The one query behind both numbers: distinct visitors seen in the last few minutes, and page views since the start date.
  * @param {number} since ms
  */
 export function visitorQuery(since) {
@@ -94,7 +94,7 @@ export function visitorQuery(since) {
   return [
     'SELECT',
     `  count(DISTINCT if(timestamp > now() - INTERVAL ${LIVE_MINUTES} MINUTE, distinct_id, NULL)) AS live,`,
-    `  count(DISTINCT if(event = '$pageview', distinct_id, NULL)) AS total`,
+    `  sum(if(event = '$pageview', 1, 0)) AS page_views`,
     'FROM events',
     `WHERE timestamp >= toDateTime('${start}') AND event IN ('$pageview', 'still_here')`,
   ].join('\n');
@@ -131,9 +131,9 @@ export function createVisitorCounter(settings, { fetchImpl = fetch, ttlMs = 6000
       if (!res.ok) throw new Error(`PostHog answered ${res.status}`);
       const row = (await res.json())?.results?.[0];
       const live = count(row?.[0]);
-      const total = count(row?.[1]);
-      if (live == null || total == null) throw new Error('PostHog sent visitor counts in an unexpected shape');
-      last = { live, total };
+      const pageViews = count(row?.[1]);
+      if (live == null || pageViews == null) throw new Error('PostHog sent visitor counts in an unexpected shape');
+      last = { live, pageViews };
       if (failing) log('[visitors] PostHog is answering again');
       failing = false;
     } catch (e) {
