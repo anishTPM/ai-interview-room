@@ -61,7 +61,7 @@ Or with Docker: `docker compose up -d --build` with a filled-in `.env` beside `d
 | `TTS_VENDOR`, `TTS_PARAMS_JSON` | Interviewer voice (Murf example included) |
 | `ANAM_API_KEY`, `ANAM_AVATAR_ID` | Realistic video avatar. Pick a **half-body** avatar in Anam Lab if you want visible hand movement |
 | `ADMIN_TOKEN` | The `/admin` page |
-| `OWNER_NAME`, `OWNER_URL` | Optional "designed and built by" credit on the page |
+| `OWNER_NAME`, `OWNER_URL`, `OWNER_LINKEDIN` | Optional "designed and built by" credit on the page, with links to a website and a LinkedIn profile |
 | `POSTHOG_KEY`, `POSTHOG_HOST` | Optional [PostHog](https://posthog.com) page analytics: cookieless, page views only, loaded after the page |
 | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_APP_HOST`, `POSTHOG_SINCE` | Optional "people here now" and "visitors so far" on the home page, queried on the server (cached 60 s) |
 
