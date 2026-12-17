@@ -237,7 +237,7 @@ app.post(
       createdAt: Date.now(),
     };
     s.interviewerTitle = `hiring manager for the ${s.role} position`;
-    s.jdPoints = hasLlm() ? (await chatJson(P.jdPointsMessages(s), { temperature: 0.2 })).points : mock.mockJdPoints(s.jd);
+    s.jdPoints = hasLlm() ? (await chatJson(P.jdPointsMessages(s), { temperature: 0.2, maxTokens: 3000 })).points : mock.mockJdPoints(s.jd);
     sessions.set(s.id, s);
     res.json({ id: s.id, jdPoints: s.jdPoints, interviewerName: s.interviewerName, numQuestions: s.numQuestions, minutes: s.minutes });
   }),
@@ -377,7 +377,7 @@ app.post(
     s.questionType = type;
     const poolSize = s.numQuestions + 3;
     const seed = crypto.randomBytes(3).toString('hex');
-    const plan = hasLlm() ? await chatJson(P.planMessages(s, poolSize, seed), { model: config.llm.analysisModel, temperature: 0.9, maxTokens: 4000 }) : mock.mockPlan(s, poolSize);
+    const plan = hasLlm() ? await chatJson(P.planMessages(s, poolSize, seed), { model: config.llm.analysisModel, temperature: 0.9, maxTokens: 6000 }) : mock.mockPlan(s, poolSize);
     plan.questions = pickQuestions(plan.questions, s.numQuestions);
     s.plan = plan;
     s.stage = 'prepared';
@@ -411,7 +411,7 @@ app.post(
     const { text, recent = '' } = req.body;
     let label;
     try {
-      label = hasLlm() ? await chatJson(P.classifyMessages(s, text, recent), { temperature: 0, maxTokens: 120 }) : mock.mockClassify(s, text);
+      label = hasLlm() ? await chatJson(P.classifyMessages(s, text, recent), { temperature: 0, maxTokens: 800 }) : mock.mockClassify(s, text);
     } catch {
       label = { kind: 'smalltalk', question_id: null, note: '' };
     }
@@ -466,7 +466,7 @@ app.post(
     const turns = (req.body.transcript || []).slice(0, 400);
     const transcript = turns.map((t) => `${t.role === 'user' ? s.candidateName : s.interviewerName}${t.questionId ? ` [${t.questionId}${t.kind === 'followup' ? ' follow-up' : ''}]` : ''}: ${t.text}`).join('\n');
     const report = hasLlm()
-      ? await chatJson(P.reportMessages(s, transcript, req.body.coach), { model: config.llm.analysisModel, temperature: 0.3, maxTokens: 4000 })
+      ? await chatJson(P.reportMessages(s, transcript, req.body.coach), { model: config.llm.analysisModel, temperature: 0.3, maxTokens: 6000 })
       : mock.mockReport(s, turns, req.body.coach);
     s.report = report;
     if (wasLive) store.countInterviewCompleted();
