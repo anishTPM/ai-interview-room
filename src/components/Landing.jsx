@@ -117,6 +117,10 @@ export default function Landing({ cfg, onReady }) {
   const [step, setStep] = useState(() => stepFromPath(terms, session)); // code | jd | ready
   const [own, setOwn] = useState({ open: Boolean(saved.ownOpen), apiKey: '', avatarId: '' });
   const [picked, setPicked] = useState(saved.interviewer || null); // video | illustrated | voice
+  const [qType, setQType] = useState(saved.questionType || 'mixed');
+  const [resumeFile, setResumeFile] = useState(/** @type {File | null} */ (null)); // a File can't be saved, so a refresh needs it again
+  const [prepared, setPrepared] = useState(saved.prepared || null); // { sessionId, questionType, fileName } once the server has the plan
+  const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -126,14 +130,49 @@ export default function Landing({ cfg, onReady }) {
   const videoPossible = cfg.mode === 'live'; // with the demo's minutes, or the visitor's own Anam key
   const chosen = picked && (picked !== 'video' || videoPossible) ? picked : demoVideo ? 'video' : 'illustrated';
 
+  // The plan on the server belongs to this session; a new job (new session) needs the résumé again.
+  const preparedHere = prepared && session && prepared.sessionId === session.id ? prepared : null;
+
+  const pickResume = (file) => {
+    setErr('');
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) return setErr('That file is over 8 MB. Use a smaller PDF or a text file.');
+    setResumeFile(file);
+  };
+
+  const goToRoom = async () => {
+    setErr('');
+    const k = chosen === 'video' ? own.apiKey.trim() : '';
+    const a = chosen === 'video' ? own.avatarId.trim() : '';
+    if (Boolean(k) !== Boolean(a)) return setErr('Fill in both the Anam API key and the avatar ID, or leave both empty.');
+    if (k && (k.length < 16 || !/^[\w-]{8,64}$/.test(a))) return setErr('That Anam key or avatar ID does not look right. Check both, or leave them empty.');
+    if (chosen === 'video' && !demoVideo && !k) return setErr('Add your own Anam key, or choose the illustrated or voice-only interviewer.');
+    // Plan the questions now, unless the server already has a plan for this résumé and question type.
+    const upToDate = preparedHere && !resumeFile && preparedHere.questionType === qType;
+    if (!upToDate) {
+      if (!resumeFile) return setErr(preparedHere ? 'Choose your résumé again to change the question type.' : 'Choose your résumé first (PDF or text).');
+      setPreparing(true);
+      try {
+        await api.prepare(session.id, resumeFile, qType);
+        setPrepared({ sessionId: session.id, questionType: qType, fileName: resumeFile.name });
+        setResumeFile(null);
+      } catch (e) {
+        setPreparing(false);
+        return setErr(e.message);
+      }
+      setPreparing(false);
+    }
+    onReady({ ...session, interviewer: chosen, questionType: qType, ownAnam: k ? { apiKey: k, avatarId: a } : null });
+  };
+
   const firstStep = useRef(true);
   useEffect(() => {
     goTo(PATHS[step], !firstStep.current); // the first render only corrects the address, without a history entry
     firstStep.current = false;
   }, [step]);
   useEffect(() => {
-    save({ landing: { code, terms, form, session, ownOpen: own.open, interviewer: picked } });
-  }, [code, terms, form, session, own.open, picked]);
+    save({ landing: { code, terms, form, session, ownOpen: own.open, interviewer: picked, questionType: qType, prepared } });
+  }, [code, terms, form, session, own.open, picked, qType, prepared]);
   useEffect(() => {
     const onPop = () => setStep(stepFromPath(terms, session));
     window.addEventListener('popstate', onPop);
@@ -197,6 +236,12 @@ export default function Landing({ cfg, onReady }) {
             <dt>Questions</dt>
             <dd className={terms ? '' : 'pending'}>{terms ? `${terms.questions}, at most 2 follow-ups each` : 'Set by your code'}</dd>
           </div>
+          {step === 'ready' && (
+            <div>
+              <dt>Question type</dt>
+              <dd>{(cfg.questionTypes || []).find((t) => t.id === qType)?.label || 'Mixed'}</dd>
+            </div>
+          )}
           <div>
             <dt>Interviewer</dt>
             <dd>{form.interviewerName || 'Maya'}, {interviewerKind(cfg, stats, terms, step === 'ready' ? chosen : null)}</dd>
@@ -337,6 +382,29 @@ export default function Landing({ cfg, onReady }) {
                 </li>
               ))}
             </ul>
+            <section className="prep-block" aria-labelledby="resume-head">
+              <h2 className="tab-head" id="resume-head">Your résumé</h2>
+              <label className={`resume-pick ${resumeFile || preparedHere ? 'has' : ''}`}>
+                <input type="file" accept=".pdf,.txt,application/pdf,text/plain" onChange={(e) => pickResume(e.target.files?.[0] || null)} />
+                <Icon name="doc" />
+                <span className="resume-pick-text">
+                  <b>{resumeFile ? resumeFile.name : preparedHere ? prepared.fileName : 'Choose your résumé'}</b>
+                  <span>{resumeFile || preparedHere ? 'Choose another file to change it' : 'PDF or text file. Read once to plan your questions, never stored.'}</span>
+                </span>
+              </label>
+            </section>
+            <fieldset className="choose-type">
+              <legend className="tab-head">Question type</legend>
+              <div className="type-chips">
+                {(cfg.questionTypes || []).map((t) => (
+                  <label key={t.id} className={`type-chip ${qType === t.id ? 'on' : ''}`}>
+                    <input type="radio" name="question-type" value={t.id} checked={qType === t.id} onChange={() => setQType(t.id)} />
+                    {t.label}
+                  </label>
+                ))}
+              </div>
+              <p className="type-hint">{(cfg.questionTypes || []).find((t) => t.id === qType)?.hint}</p>
+            </fieldset>
             <fieldset className="choose-interviewer">
               <legend className="tab-head">Choose your interviewer</legend>
               {Object.entries(INTERVIEWERS).map(([key, info]) => {
@@ -378,7 +446,7 @@ export default function Landing({ cfg, onReady }) {
               </details>
             )}
             <p className="muted" style={{ maxWidth: '62ch', marginTop: '1.2rem' }}>
-              Next you'll check your microphone and camera, then press Start. The {terms.minutes}-minute clock starts only then. {session.interviewerName} will say hello and ask for your résumé (PDF or text).
+              {session.interviewerName} reads your résumé now and prepares your questions, so the interview starts right away. In the room you'll check your microphone and camera, then press Start. The {terms.minutes}-minute clock starts only then.
             </p>
             {err && (
               <p className="error busy-note" role="alert">
@@ -386,19 +454,9 @@ export default function Landing({ cfg, onReady }) {
               </p>
             )}
             <div className="form-foot" style={{ marginTop: '1.4rem' }}>
-              <button
-                className="btn-ribbon"
-                onClick={() => {
-                  const k = chosen === 'video' ? own.apiKey.trim() : '';
-                  const a = chosen === 'video' ? own.avatarId.trim() : '';
-                  if (Boolean(k) !== Boolean(a)) return setErr('Fill in both the Anam API key and the avatar ID, or leave both empty.');
-                  if (k && (k.length < 16 || !/^[\w-]{8,64}$/.test(a))) return setErr('That Anam key or avatar ID does not look right. Check both, or leave them empty.');
-                  if (chosen === 'video' && !demoVideo && !k) return setErr('Add your own Anam key, or choose the illustrated or voice-only interviewer.');
-                  onReady({ ...session, interviewer: chosen, ownAnam: k ? { apiKey: k, avatarId: a } : null });
-                }}
-              >
-                Go to the room
-                <Icon name="arrow" />
+              <button className="btn-ribbon" onClick={goToRoom} disabled={preparing} aria-busy={preparing}>
+                {preparing ? `${session.interviewerName} is reading your résumé…` : 'Prepare questions and go to the room'}
+                {!preparing && <Icon name="arrow" />}
               </button>
               <button className="btn-text" onClick={() => setStep('jd')}>
                 Edit the job

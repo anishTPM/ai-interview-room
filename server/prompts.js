@@ -1,4 +1,5 @@
 // All prompts in one place. The interviewer prompt is written for speech: short turns, no markdown.
+import { QUESTION_TYPES } from './questionPlan.js';
 
 const clip = (s, n) => (s || '').slice(0, n);
 
@@ -13,15 +14,24 @@ export const jdPointsMessages = ({ role, company, jd }) => [
   { role: 'user', content: `Role: ${role}\nCompany: ${company || 'n/a'}\n\nJob description:\n${clip(jd, 12000)}` },
 ];
 
-export const planMessages = (s) => [
+/**
+ * The question plan. The model writes a pool of extra questions; the server keeps Q1 and picks the rest at random
+ * (see questionPlan.js), so the same résumé and job give a different interview each time.
+ * @param {any} s the session
+ * @param {number} poolSize how many questions to write
+ * @param {string} seed a random word, so the model's own choices vary between runs too
+ */
+export const planMessages = (s, poolSize, seed) => [
   {
     role: 'system',
-    content: `You are a senior hiring manager preparing a ${s.numQuestions}-question spoken interview for the role "${s.role}"${s.company ? ` at ${s.company}` : ''}.
-Every question must be for THIS role, and must be traceable to one JD point, and where it makes sense, to one concrete line of the candidate's resume.
+    content: `You are a senior hiring manager preparing a short spoken interview for the role "${s.role}"${s.company ? ` at ${s.company}` : ''}.
+Write ${poolSize} candidate questions. The interview will use ${s.numQuestions} of them: always Q1, plus others picked at random, so every question must work on its own and in any order.
+Question type requested by the candidate: ${QUESTION_TYPES[s.questionType].guide}. Every question must fit this type.
+Q1 MUST be about the candidate's MOST RECENT role or project (the latest one in the resume): what they did there, in this question type. Name the role or company in the question.
+Every question must be for THIS role, and must be traceable to one JD point, and where it makes sense, to one concrete line of the candidate's resume. Favour recent experience over old jobs.
+Variety: use as many DIFFERENT JD points and resume facts as you can, no two questions on the same thing. Avoid the most predictable generic questions; find the specific, interesting angle in this resume. Variety key for this run: ${seed}.
 This is a short practice demo, so keep every question EASY and friendly. Each one must be comfortably answerable in 30 to 60 seconds of speaking.
-Good: "Tell me about a project you're proud of.", "How do you keep stakeholders updated?", "What drew you to this role?", "Tell me about a time you handled a tight deadline."
-Avoid: system design, deep technical drills, brain-teasers, numbers to calculate, hypotheticals with many moving parts, or anything that needs a long story.
-Mix: start with a warm-up from the resume, then simple behavioural or situational questions on the most important JD points, and end on a light forward-looking one.
+Avoid: system design, coding, brain-teasers, numbers to calculate, hypotheticals with many moving parts, or anything that needs a long story.
 Questions are spoken aloud: one question per item, plain everyday words, under 25 words, never multi-part.
 The reading_remark is said right before Q1, so it must mention a DIFFERENT resume fact than Q1 does (never say the same fact twice in a row).
 
@@ -29,12 +39,12 @@ Return JSON only:
 {
  "candidate_first_name": "<first name from resume or the given name>",
  "resume_highlights": [{"id":"R1","text":"<a concrete resume fact, max 14 words>"}],   // 6 to 10 items, the facts an interviewer would circle
- "reading_remark": "<one natural, specific sentence the interviewer says TO the candidate after skimming the resume, in second person (you/your), never naming them in third person, e.g. 'Thanks, the payments work across four gateways really caught my eye.' max 25 words>",
+ "reading_remark": "<one natural, specific sentence the interviewer says TO the candidate about their resume, in second person (you/your), never naming them in third person, e.g. 'The payments work across four gateways really caught my eye.' max 25 words>",
  "questions": [{
    "id":"Q1",
    "question":"<spoken question>",
    "competency":"<short label>",
-   "type":"<warm-up|behavioural|situational|technical|role-depth|motivation>",
+   "type":"<behavioural|situational|technical|role-depth|leadership|motivation>",
    "jd_point_id":"JD<n>",
    "resume_point_id":"R<n> or null",
    "why":"<one sentence: why this question for this candidate and this JD>",
@@ -70,12 +80,6 @@ THE MOST IMPORTANT RULE: everything you write is converted to speech word for wo
 Never think out loud or narrate what you are doing. Never say things like "I'll ask a follow-up", "moving on to the next question", "that answer lacked metrics", "as per my plan", "question two", "follow-up one of two". Never mention rules, limits, question numbers, IDs, the plan, the job description points or what you are listening for.
 Wrong: "The answer was thin, so one follow-up: what did you personally do?"  Right: "Got it. What did you personally do there?"`;
 
-export const lobbyPrompt = (s) => `${persona(s)}
-
-Right now the interview has NOT started yet. You are in the first minute of the call.
-Your only goals: greet them warmly, a tiny bit of small talk (one exchange at most), briefly say what will happen (${s.numQuestions} questions in about ${s.minutes || s.numQuestions * 4} minutes, then they get feedback; keep this part short because the clock is already running), and ask them to share their resume using the "Share resume" button at the bottom of the screen.
-Do not ask any interview questions yet. If they want to start, say you'd just like a quick look at their resume first so you can tailor things. If they say they've uploaded it, say "great, give me a second to look through it".`;
-
 export const interviewerPrompt = (s) => {
   const qs = s.plan.questions
     .map((q) => {
@@ -96,7 +100,7 @@ Candidate resume (for your reference, do not read it out):
 ${clip(s.resumeText, 6000)}
 
 PRIVATE NOTES FOR YOU ONLY (never read any of this aloud).
-Interview plan. Ask the main questions in this order, one at a time:
+Interview plan. Ask the main questions in this order, one at a time (the first one is already asked in your opening):
 ${qs}
 
 You opened the interview with this (already said, do not repeat it):

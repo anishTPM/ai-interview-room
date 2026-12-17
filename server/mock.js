@@ -10,7 +10,53 @@ export function mockJdPoints(jd) {
   return lines.map((t, i) => ({ id: `JD${i + 1}`, text: t.split(' ').slice(0, 12).join(' '), category: cats[i % cats.length], weight: i < 4 ? 'must' : 'nice' }));
 }
 
-export function mockPlan(s) {
+/** @type {Record<string, string[]>} easy rehearsal questions per question type (role is filled in) */
+const MOCK_POOL = {
+  behavioural: [
+    'Tell me about a time you delivered something complex across several teams. What was your part?',
+    'Tell me about a decision you made that turned out to be wrong. What did you do next?',
+    'Tell me about a time you had to hit a tight deadline. How did you get there?',
+    'Tell me about a time you disagreed with a colleague. How did it end?',
+  ],
+  situational: [
+    'Say two senior stakeholders want conflicting things on the same deadline. What would you do?',
+    'A key person on your team is out the week before a launch. How would you handle it?',
+    'Your project is two weeks late and nobody has told the sponsor yet. What do you do first?',
+    'A team keeps missing its commitments. How would you approach it?',
+  ],
+  technical: [
+    'Which tools do you rely on most to track delivery, and why those?',
+    'How would you explain a technical risk to someone non-technical?',
+    'How do you decide what to measure on a project, and how do you report it?',
+    'Walk me through how you would plan a release that touches several systems.',
+  ],
+  leadership: [
+    'How do you keep senior stakeholders informed without overloading them?',
+    'Tell me about a time you influenced a decision without having authority.',
+    'How do you get a team to own a goal rather than just follow a plan?',
+    'How do you handle a stakeholder who keeps changing priorities?',
+  ],
+  role: [
+    'How do you know a program is going off track before it is obvious to everyone?',
+    'What does a good week look like for you in a {role} role?',
+    'Which part of the {role} job do you think matters most, and why?',
+    'How would you spend your first month in this role?',
+  ],
+  motivation: [
+    'What drew you to this {role} role?',
+    'What would you want to achieve in your first ninety days here?',
+    'What kind of team do you do your best work in?',
+    'What is something you have learned recently that changed how you work?',
+  ],
+};
+
+/**
+ * The rehearsal plan (no LLM): Q1 asks about the most recent role, then easy questions of the chosen type, in random order.
+ * @param {any} s the session
+ * @param {number} poolSize how many questions to return (the server picks from them)
+ * @param {() => number} [random]
+ */
+export function mockPlan(s, poolSize, random = Math.random) {
   const facts = s.resumeText
     .split(/\n|•/)
     .map((l) => l.trim())
@@ -18,29 +64,27 @@ export function mockPlan(s) {
     .slice(0, 8)
     .map((t, i) => ({ id: `R${i + 1}`, text: t.split(' ').slice(0, 14).join(' ') }));
   const jd = s.jdPoints.length ? s.jdPoints : [{ id: 'JD1', text: 'Core responsibilities of the role' }];
-  /** @type {Array<[type: string, competency: string, ask: () => string]>} */
-  const templates = [
-    ['warm-up', 'Background', () => `To warm up, walk me through your journey so far, and what drew you to a ${s.role} role?`],
-    ['behavioural', 'Delivery', () => `Tell me about a time you delivered something complex across several teams. What was your role, and how did it land?`],
-    ['situational', 'Stakeholders', () => `Say two senior stakeholders want conflicting things on the same deadline. How would you handle it?`],
-    ['role-depth', 'Execution', () => `How do you know a program is going off track before it's obvious to everyone else?`],
-    ['behavioural', 'Ownership', () => `Tell me about a decision you made that turned out to be wrong. What did you do next?`],
-    ['motivation', 'Motivation', () => `What would you want to achieve in your first ninety days here?`],
-  ];
-  const questions = templates.slice(0, s.numQuestions).map(([type, competency, q], i) => ({
+  const types = s.questionType === 'mixed' || !MOCK_POOL[s.questionType] ? Object.keys(MOCK_POOL) : [s.questionType];
+  const pool = types.flatMap((type) => MOCK_POOL[type].map((q) => ({ type, q: q.replaceAll('{role}', s.role) })));
+  pool.sort(() => random() - 0.5);
+  // The latest job line, e.g. "Senior PM, Acme Pay (2022 to now): led..." -> "Senior PM at Acme Pay".
+  const latest = facts[0]?.text.split(/[(:]/)[0].trim().replace(/,\s*/, ' at ');
+  const recent = latest ? `In your most recent role, as ${latest}, what was your main focus?` : 'Tell me about your most recent role. What was your main focus there?';
+  const asked = [{ type: 'role-depth', q: recent }, ...pool].slice(0, poolSize);
+  const questions = asked.map(({ type, q }, i) => ({
     id: `Q${i + 1}`,
-    question: q(),
-    competency,
+    question: q,
+    competency: type === 'role' ? 'Role knowledge' : type[0].toUpperCase() + type.slice(1),
     type,
     jd_point_id: jd[i % jd.length].id,
     resume_point_id: facts[i] ? facts[i].id : null,
-    why: `Checks ${competency.toLowerCase()} against "${jd[i % jd.length].text}".`,
+    why: `Checks ${type} against "${jd[i % jd.length].text}".`,
     look_for: ['own actions', 'concrete example', 'measurable outcome'],
   }));
   return {
     candidate_first_name: s.candidateName.split(' ')[0],
     resume_highlights: facts,
-    reading_remark: 'Thanks, this is really helpful, there is a lot of good delivery experience in here.',
+    reading_remark: 'There is a lot of good delivery experience in here.',
     questions,
   };
 }

@@ -16,10 +16,12 @@ export const api = {
   /** @param {string} id @param {{ interviewer?: string, anam?: { apiKey: string, avatarId: string } | null }} [options] */
   join: (id, { interviewer, anam } = {}) => post(`/api/session/${id}/join`, { interviewer, ...(anam ? { anam } : {}) }),
   avatar: (id, ok) => post(`/api/session/${id}/avatar`, { ok }).catch(() => {}),
-  uploadResume: (id, file) => {
+  /** Read the résumé and plan the questions before the interview. @param {string} id @param {File} file @param {string} questionType */
+  prepare: (id, file, questionType) => {
     const fd = new FormData();
     fd.append('resume', file);
-    return req(`/api/session/${id}/resume`, { method: 'POST', body: fd });
+    fd.append('questionType', questionType);
+    return req(`/api/session/${id}/prepare`, { method: 'POST', body: fd });
   },
   reply: (id, messages) => post(`/api/session/${id}/reply`, { messages }),
   classify: (id, text, recent) => post(`/api/session/${id}/classify`, { text, recent }),
