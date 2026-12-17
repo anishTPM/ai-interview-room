@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { coachMetrics } from '../lib/coach.js';
+import { track } from '../lib/analytics.js';
 import { load, save } from '../lib/persist.js';
 import IllustratedInterviewer from './IllustratedInterviewer.jsx';
 import VoiceOrb from './VoiceOrb.jsx';
@@ -244,6 +245,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
         setCurrentId(currentRef.current);
         setAsked(new Set([currentRef.current]));
         setPhase('interview');
+        track('interview_started', { interviewer_type: interviewer, mode: join.live ? 'live' : 'rehearsal', question_count: join.plan.questions?.length, question_type: session.questionType });
         if (!join.live) {
           await wait(600);
           engine.say(join.openingLine);
@@ -324,6 +326,15 @@ export default function Room({ cfg, session, onEnd, onExit }) {
     const transcript = itemsRef.current.filter((t) => t.final).map(({ role, text, questionId, label, startedAt: s }) => ({ role, text, questionId, kind: label?.kind, t: s }));
     try {
       const res = await api.end(session.id, transcript, coach);
+      track('interview_completed', {
+        duration_seconds: Math.round((Date.now() - (interviewStartedAt.current || startedAt.current)) / 1000),
+        interviewer_type: interviewer,
+        mode: cfg.mode,
+        questions_asked: asked.size,
+        answers_given: transcript.filter((t) => t.role === 'user').length,
+        overall_score: res?.report?.overall_score,
+        hire_signal: res?.report?.hire_signal,
+      });
       onEnd({ ...res, transcript: itemsRef.current.filter((t) => t.final), coach, stats, latencies, mode: cfg.mode, session, durationMs: Date.now() - (interviewStartedAt.current || startedAt.current) });
     } catch (e) {
       setError(e.message);

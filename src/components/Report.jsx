@@ -3,6 +3,7 @@ import { Icon, Stamp } from './Marks.jsx';
 import { Knots } from './Panels.jsx';
 import OwnerLinks from './OwnerLinks.jsx';
 import { callFigures } from '../lib/stats.js';
+import { track } from '../lib/analytics.js';
 
 const SIGNAL_RED = { 'lean no': true, no: true };
 const STAR = ['situation', 'task', 'action', 'result'];
@@ -117,6 +118,7 @@ export default function Report({ data, onRestart, owner }) {
       const { buildReportPdf } = await import('../lib/reportPdf.js');
       const doc = await buildReportPdf(data, { site: window.location.origin, now: new Date() });
       doc.save(`interview-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+      track('report_pdf_downloaded', { overall_score: r.overall_score });
       setPdfState('');
     } catch (e) {
       console.error(e);
@@ -136,7 +138,13 @@ export default function Report({ data, onRestart, owner }) {
             <Icon name="download" />
             {pdfState === 'busy' ? 'Preparing PDF…' : 'Download PDF'}
           </button>
-          <button className="btn-ribbon" onClick={onRestart}>
+          <button
+            className="btn-ribbon"
+            onClick={() => {
+              track('practice_again_clicked', { overall_score: r.overall_score });
+              onRestart();
+            }}
+          >
             Practice again
           </button>
         </div>
