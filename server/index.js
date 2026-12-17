@@ -156,6 +156,22 @@ function limiter(max, windowMs) {
     next();
   };
 }
+/**
+ * Lock out a network after too many FAILED attempts, without counting successful ones.
+ * Used for the admin token: guessing is limited, while the admin page can refresh as often as it likes.
+ * Once locked, every request from that network is refused until the window passes, so a correct guess can't slip through.
+ */
+function failureLimiter(max, windowMs) {
+  const fails = new Map();
+  const recent = (ip) => (fails.get(ip) || []).filter((t) => Date.now() - t < windowMs);
+  return {
+    check: (req, res, next) => {
+      if (recent(req.ip).length >= max) return res.status(429).json({ error: 'Too many wrong admin tokens from your network. Wait 15 minutes and try again.' });
+      next();
+    },
+    fail: (req) => fails.set(req.ip, [...recent(req.ip), Date.now()]),
+  };
+}
 const codeCheckLimit = limiter(20, 10 * 60 * 1000);
 const sessionLimit = limiter(8, 60 * 60 * 1000);
 const prepareLimit = limiter(12, 60 * 60 * 1000); // reading a résumé and planning costs an LLM call
@@ -462,11 +478,15 @@ app.post(
 function requireAdmin(req, res, next) {
   const given = String(req.get('x-admin-token') || '');
   const ok = ADMIN_TOKEN && given.length === ADMIN_TOKEN.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(ADMIN_TOKEN));
-  if (!ok) return res.status(401).json({ error: ADMIN_TOKEN ? 'Wrong admin token.' : 'Set ADMIN_TOKEN in .env to enable the admin page.' });
+  if (!ok) {
+    adminGuard.fail(req);
+    return res.status(401).json({ error: ADMIN_TOKEN ? 'Wrong admin token.' : 'Set ADMIN_TOKEN in .env to enable the admin page.' });
+  }
   next();
 }
-const adminLimit = limiter(60, 10 * 60 * 1000);
-app.use('/api/admin', adminLimit, requireAdmin);
+// Only wrong tokens count: the admin page refreshes every 5 seconds and must never be locked out by that.
+const adminGuard = failureLimiter(10, 15 * 60 * 1000);
+app.use('/api/admin', adminGuard.check, requireAdmin);
 
 app.get('/api/admin/overview', (_req, res) => {
   const now = Date.now();

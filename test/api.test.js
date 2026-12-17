@@ -192,3 +192,22 @@ test('unknown sessions get a clear expiry message', async () => {
   assert.equal(r.status, 404);
   assert.match(r.body.error, /expired/);
 });
+
+// Keep this test last: it locks out the test's own address from the admin routes.
+test('the admin page can refresh freely; only wrong tokens are limited', async () => {
+  const h = { 'x-admin-token': ADMIN };
+  for (let i = 0; i < 80; i++) {
+    const r = await call('GET', '/api/admin/overview', null, h);
+    assert.equal(r.status, 200, `refresh ${i + 1} was refused`);
+  }
+  const wrong = { 'x-admin-token': 'not-the-admin-token' };
+  let status = 0;
+  let tries = 0;
+  while (status !== 429 && tries < 20) {
+    status = (await call('GET', '/api/admin/overview', null, wrong)).status;
+    tries++;
+  }
+  assert.equal(status, 429, 'guessing is stopped');
+  assert.ok(tries <= 11, `stopped after ${tries} wrong tokens`);
+  assert.equal((await call('GET', '/api/admin/overview', null, h)).status, 429, 'once locked, even the right token waits, so a guess cannot slip through');
+});
