@@ -77,10 +77,10 @@ function RoomStatus({ stats }) {
   );
 }
 
-/** People on the site now and unique visitors so far, from PostHog. Hidden when the server has no counts. */
+/** People on the site now and page views so far, from PostHog. Hidden when the server has no counts. */
 function SiteVisitors({ visitors }) {
   if (!visitors) return null;
-  const { live, total } = visitors;
+  const { live, pageViews } = visitors;
   const fmt = (n) => n.toLocaleString('en');
   return (
     <section className="site-visitors" aria-label="Visitors">
@@ -90,7 +90,7 @@ function SiteVisitors({ visitors }) {
         <span className="tnum">{fmt(live)}</span> {live === 1 ? 'person' : 'people'} here now
       </p>
       <p className="rooms-total">
-        <span className="tnum">{fmt(total)}</span> {total === 1 ? 'visitor' : 'visitors'} so far
+        <span className="tnum">{fmt(pageViews)}</span> {pageViews === 1 ? 'page view' : 'page views'} so far
       </p>
     </section>
   );

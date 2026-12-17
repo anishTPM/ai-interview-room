@@ -44,16 +44,17 @@ test('wrong settings fail at startup with a clear message', () => {
   assert.throws(() => posthogSettings({ POSTHOG_KEY: KEY, POSTHOG_PERSONAL_API_KEY: PERSONAL, POSTHOG_PROJECT_ID: '1', POSTHOG_SINCE: 'last week' }), /POSTHOG_SINCE/);
 });
 
-test('the query counts recent visitors and page-view visitors since the start date', () => {
+test('the query counts recent visitors, and page views since the start date', () => {
   const q = visitorQuery(Date.UTC(2026, 11, 17, 9, 30));
   assert.match(q, /INTERVAL 5 MINUTE/);
+  assert.match(q, /sum\(if\(event = '\$pageview', 1, 0\)\) AS page_views/, 'every page view counts, not just distinct visitors');
   assert.match(q, /toDateTime\('2026-12-17 09:30:00'\)/);
   assert.match(q, /event IN \('\$pageview', 'still_here'\)/);
 });
 
 test('reads both numbers in one query, with the key only in the header', async () => {
   const ph = fakePostHog({ results: [[3, 41]] });
-  assert.deepEqual(await createVisitorCounter(QUERY, { fetchImpl: ph.fetchImpl })(), { live: 3, total: 41 });
+  assert.deepEqual(await createVisitorCounter(QUERY, { fetchImpl: ph.fetchImpl })(), { live: 3, pageViews: 41 });
   assert.equal(ph.calls.length, 1);
   const [call] = ph.calls;
   assert.equal(call.url, 'https://us.posthog.com/api/projects/12345/query/');
@@ -78,7 +79,7 @@ test('answers are cached, and many pages at once share one query', async () => {
 });
 
 test('numbers sent as strings are accepted; anything else is not', async () => {
-  assert.deepEqual(await createVisitorCounter(QUERY, { fetchImpl: fakePostHog({ results: [['2', '12']] }).fetchImpl })(), { live: 2, total: 12 });
+  assert.deepEqual(await createVisitorCounter(QUERY, { fetchImpl: fakePostHog({ results: [['2', '12']] }).fetchImpl })(), { live: 2, pageViews: 12 });
   for (const bad of [{ results: [] }, { results: [[-1, 4]] }, { results: [['', 4]] }, { results: [[true, 4]] }, {}]) {
     assert.equal(await createVisitorCounter(QUERY, { fetchImpl: fakePostHog(bad).fetchImpl, log: () => {} })(), null, JSON.stringify(bad));
   }
@@ -89,10 +90,10 @@ test('when PostHog fails, the last good numbers stay and the problem is logged o
   let answer = /** @type {any} */ ({ results: [[2, 9]] });
   const logs = [];
   const read = createVisitorCounter(QUERY, { fetchImpl: fakePostHog(() => answer).fetchImpl, now: () => t, ttlMs: 1000, log: (m) => logs.push(m) });
-  assert.deepEqual(await read(), { live: 2, total: 9 });
+  assert.deepEqual(await read(), { live: 2, pageViews: 9 });
   answer = 429;
   t = 2000;
-  assert.deepEqual(await read(), { live: 2, total: 9 }, 'last good numbers kept');
+  assert.deepEqual(await read(), { live: 2, pageViews: 9 }, 'last good numbers kept');
   t = 4000;
   await read();
   assert.equal(logs.length, 1, 'one warning, not one per poll');
@@ -100,7 +101,7 @@ test('when PostHog fails, the last good numbers stay and the problem is logged o
   assert.ok(!logs[0].includes(PERSONAL), 'the key never reaches the log');
   answer = { results: [[4, 10]] };
   t = 6000;
-  assert.deepEqual(await read(), { live: 4, total: 10 });
+  assert.deepEqual(await read(), { live: 4, pageViews: 10 });
   assert.match(logs[1], /answering again/);
 });
 

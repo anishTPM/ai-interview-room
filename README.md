@@ -63,7 +63,7 @@ Or with Docker: `docker compose up -d --build` with a filled-in `.env` beside `d
 | `ADMIN_TOKEN` | The `/admin` page |
 | `OWNER_NAME`, `OWNER_URL` | Optional "designed and built by" credit on the page |
 | `POSTHOG_KEY`, `POSTHOG_HOST` | Optional [PostHog](https://posthog.com) page analytics: cookieless, page views only, loaded after the page |
-| `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_APP_HOST`, `POSTHOG_SINCE` | Optional "people here now" and "visitors so far" on the home page, queried on the server (cached 60 s) |
+| `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_APP_HOST`, `POSTHOG_SINCE` | Optional "people here now" and "page views so far" on the home page, queried on the server (cached 60 s) |
 
 Live mode turns on automatically when the Agora, LLM and TTS keys are present.
 
