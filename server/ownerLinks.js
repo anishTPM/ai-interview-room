@@ -2,7 +2,7 @@
 
 /**
  * The owner's LinkedIn profile link, or '' when not set. Anything that is not an https linkedin.com
- * address stops the server, so a typo is caught at startup rather than shipped as a broken link.
+ * address is an error; see safeLinkedinUrl for how the server uses it.
  * @param {string | undefined} value
  * @returns {string}
  */
@@ -20,4 +20,19 @@ export function linkedinUrl(value) {
     throw new Error('OWNER_LINKEDIN must be an https://www.linkedin.com/... address.');
   }
   return url.href;
+}
+
+/**
+ * The link for the page. A wrong value is logged and left out: a credit link must never stop the site.
+ * @param {string | undefined} value
+ * @param {(msg: string) => void} [log]
+ * @returns {string}
+ */
+export function safeLinkedinUrl(value, log = console.error) {
+  try {
+    return linkedinUrl(value);
+  } catch (e) {
+    log(`[credit] ${e.message} The LinkedIn link is left out until it is fixed.`);
+    return '';
+  }
 }

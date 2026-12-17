@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { linkedinUrl } from './ownerLinks.js';
+import { safeLinkedinUrl } from './ownerLinks.js';
 import { hasKeys as hasAnamKeys } from './anamKeys.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
@@ -32,7 +32,7 @@ export const config = {
   owner: {
     name: (process.env.OWNER_NAME || '').trim(),
     url: (process.env.OWNER_URL || '').trim(),
-    linkedin: linkedinUrl(process.env.OWNER_LINKEDIN),
+    linkedin: safeLinkedinUrl(process.env.OWNER_LINKEDIN),
   },
 
   agora: {
