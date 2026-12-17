@@ -65,8 +65,11 @@ export function mockPlan(s, poolSize, random = Math.random) {
     .map((t, i) => ({ id: `R${i + 1}`, text: t.split(' ').slice(0, 14).join(' ') }));
   const jd = s.jdPoints.length ? s.jdPoints : [{ id: 'JD1', text: 'Core responsibilities of the role' }];
   const types = s.questionType === 'mixed' || !MOCK_POOL[s.questionType] ? Object.keys(MOCK_POOL) : [s.questionType];
-  const pool = types.flatMap((type) => MOCK_POOL[type].map((q) => ({ type, q: q.replaceAll('{role}', s.role) })));
+  const toPool = (list) => list.flatMap((type) => MOCK_POOL[type].map((q) => ({ type, q: q.replaceAll('{role}', s.role) })));
+  const pool = toPool(types);
   pool.sort(() => random() - 0.5);
+  // A long interview of one type can need more sample questions than that type has: top up from the others.
+  if (pool.length < poolSize - 1) pool.push(...toPool(Object.keys(MOCK_POOL).filter((t) => !types.includes(t))));
   // The latest job line, e.g. "Senior PM, Acme Pay (2022 to now): led..." -> "Senior PM at Acme Pay".
   const latest = facts[0]?.text.split(/[(:]/)[0].trim().replace(/,\s*/, ' at ');
   const recent = latest ? `In your most recent role, as ${latest}, what was your main focus?` : 'Tell me about your most recent role. What was your main focus there?';

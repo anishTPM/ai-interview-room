@@ -160,7 +160,7 @@ const codeCheckLimit = limiter(20, 10 * 60 * 1000);
 const sessionLimit = limiter(8, 60 * 60 * 1000);
 const prepareLimit = limiter(12, 60 * 60 * 1000); // reading a résumé and planning costs an LLM call
 
-const publicCode = (c) => ({ code: c.code, label: c.label, minutes: c.minutes, questions: c.questions });
+const publicCode = (c) => ({ code: c.code, label: c.label, minutes: c.minutes, questions: c.questions, modes: store.codeModes(c) });
 
 // ---------------- public API ----------------
 app.get('/api/config', (_req, res) => {
@@ -250,6 +250,9 @@ app.post(
     const c = store.findCode(s.code);
     const problem = store.codeProblem(c);
     if (problem) return res.status(403).json({ error: problem });
+    if (!store.codeModes(c).includes(interviewer)) {
+      return res.status(403).json({ error: `Your access code does not include the ${MODE_NAMES[interviewer]}. Choose ${store.codeModes(c).map((m) => MODE_NAMES[m]).join(' or ')}.` });
+    }
     pruneQueue();
     const headOfLine = !queue.length || queue[0].id === s.id;
     if (liveCount() >= MAX_LIVE || !headOfLine) {
@@ -304,6 +307,7 @@ app.post(
 );
 
 const INTERVIEWER_TYPES = ['video', 'illustrated', 'voice'];
+const MODE_NAMES = { video: 'video interviewer', illustrated: 'illustrated interviewer', voice: 'voice-only interview' };
 /**
  * Which interviewer the visitor chose. Missing means 'video' (older pages); anything unknown is rejected.
  * @param {unknown} value
@@ -474,7 +478,7 @@ app.get('/api/admin/overview', (_req, res) => {
     stage: s.stage,
     secondsLeft: Math.max(0, Math.round((s.endsAt - now) / 1000)),
   }));
-  res.json({ codes: store.listCodes(), stats: store.getStats(), live: active.length, capacity: MAX_LIVE, active, anamKeys: anamKeys.keyReport() });
+  res.json({ codes: store.listCodes().map((c) => ({ ...c, modes: store.codeModes(c) })), stats: store.getStats(), live: active.length, capacity: MAX_LIVE, active, anamKeys: anamKeys.keyReport() });
 });
 app.post('/api/admin/anam', (req, res) => {
   try {

@@ -129,7 +129,11 @@ export default function Landing({ cfg, onReady }) {
   // Each step has its own address, so refresh and Back work. Progress is kept for 30 minutes.
   const demoVideo = demoVideoAvailable(cfg, stats, terms);
   const videoPossible = cfg.mode === 'live'; // with the demo's minutes, or the visitor's own Anam key
-  const chosen = picked && (picked !== 'video' || videoPossible) ? picked : demoVideo ? 'video' : 'illustrated';
+  // The access code decides which modes this visitor may use; codes made before modes existed allow all three.
+  const allowedModes = terms?.modes?.length ? terms.modes : ['video', 'illustrated', 'voice'];
+  const canUse = (mode) => allowedModes.includes(mode) && (mode !== 'video' || videoPossible);
+  const fallback = ['video', 'illustrated', 'voice'].find((m) => canUse(m) && (m !== 'video' || demoVideo)) || allowedModes.find(canUse) || 'illustrated';
+  const chosen = picked && canUse(picked) ? picked : fallback;
 
   // The plan on the server belongs to this session; a new job (new session) needs the résumé again.
   const preparedHere = prepared && session && prepared.sessionId === session.id ? prepared : null;
@@ -403,9 +407,12 @@ export default function Landing({ cfg, onReady }) {
             <fieldset className="choose-interviewer">
               <legend className="tab-head">Choose your interviewer</legend>
               {Object.entries(INTERVIEWERS).map(([key, info]) => {
-                const disabled = key === 'video' && !videoPossible;
-                const note =
-                  key !== 'video' ? null : !videoPossible ? 'Available in live interviews only.' : demoVideo ? null : 'The demo video minutes are used up this month. Add your own Anam key below to use video.';
+                const inCode = allowedModes.includes(key);
+                const disabled = !canUse(key);
+                let note = null;
+                if (!inCode) note = 'Not included with your access code.';
+                else if (key === 'video' && !videoPossible) note = 'Available in live interviews only.';
+                else if (key === 'video' && !demoVideo) note = 'The demo video minutes are used up this month. Add your own Anam key below to use video.';
                 return (
                   <label key={key} className={`pick ${chosen === key ? 'on' : ''} ${disabled ? 'off' : ''}`}>
                     <input type="radio" name="interviewer" value={key} checked={chosen === key} disabled={disabled} onChange={() => setPicked(key)} />

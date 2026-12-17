@@ -171,6 +171,22 @@ test('the résumé and question type are prepared before the room, and the inter
   await call('POST', `/api/session/${s}/leave`);
 });
 
+test("a code's interviewer modes are shown to the visitor and enforced when joining", async () => {
+  const made = await call('POST', '/api/admin/codes', { minutes: 5, questions: 2, modes: ['voice'] }, { 'x-admin-token': ADMIN });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const terms = await call('POST', '/api/code', { code: made.body.code });
+  assert.deepEqual(terms.body.modes, ['voice'], 'the ready step learns which modes to enable');
+  const r = await call('POST', '/api/session', { code: made.body.code, candidateName: 'Sam Test', role: 'Program Manager', jd: JD });
+  await call('POST', `/api/session/${r.body.id}/prepare`, { text: RESUME });
+  const refused = await call('POST', `/api/session/${r.body.id}/join`, { interviewer: 'illustrated' });
+  assert.equal(refused.status, 403);
+  assert.match(refused.body.error, /does not include the illustrated interviewer\. Choose voice-only interview/);
+  assert.equal((await call('GET', '/api/stats')).body.waiting, 0, 'a refused join does not take a place in line');
+  const ok = await call('POST', `/api/session/${r.body.id}/join`, { interviewer: 'voice' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  await call('POST', `/api/session/${r.body.id}/leave`);
+});
+
 test('unknown sessions get a clear expiry message', async () => {
   const r = await call('POST', '/api/session/does-not-exist/join');
   assert.equal(r.status, 404);
