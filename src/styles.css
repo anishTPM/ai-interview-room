@@ -623,3 +623,8 @@ h3 { font-size: 0.85rem; margin: 0 0 0.75rem; }
 .type-chip input { position: absolute; opacity: 0; pointer-events: none; }
 .type-chip:focus-within { outline: 2px solid var(--ribbon); outline-offset: 2px; }
 .type-hint { margin: 0.7rem 0 0; font-size: 0.92rem; color: var(--ink-2); min-height: 1.4em; }
+.create-modes { grid-column: 1 / -1; border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; align-items: center; }
+.create-modes legend { padding: 0; margin-bottom: 0.4rem; }
+.create-modes .check { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.95rem; cursor: pointer; }
+.create-modes .check input { width: auto; padding: 0; margin: 0; accent-color: var(--ribbon); }
+.create-modes .check { white-space: nowrap; }

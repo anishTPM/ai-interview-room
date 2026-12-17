@@ -16,12 +16,14 @@ test('first run creates one Quick and one Standard starter code', () => {
   assert.ok(fs.existsSync(path.join(dir, 'codes.json')));
 });
 
-test('only the Quick and Standard lengths can be created', () => {
+test('only the Quick, Standard and Long lengths can be created', () => {
   assert.equal(store.createCode({ minutes: 5, questions: 2 }).minutes, 5);
   assert.equal(store.createCode({ minutes: 10, questions: 4 }).questions, 4);
+  assert.equal(store.createCode({ minutes: 30, questions: 8 }).questions, 8);
   for (const [minutes, questions] of [
     [15, 5],
     [5, 4],
+    [30, 4],
     [0, 0],
     ['abc', 2],
   ]) {
@@ -67,4 +69,16 @@ test('interview counters are saved to disk', () => {
   assert.equal(saved.totalInterviews, before + 1);
   assert.equal(saved.completedInterviews, 1);
   assert.ok(saved.firstAt);
+});
+
+test('each code allows chosen interviewer modes; long codes leave video off by default', () => {
+  assert.deepEqual(store.createCode({ minutes: 10, questions: 4 }).modes, ['video', 'illustrated', 'voice']);
+  assert.deepEqual(store.createCode({ minutes: 30, questions: 8 }).modes, ['illustrated', 'voice'], 'a long video interview would use many avatar minutes');
+  assert.deepEqual(store.createCode({ minutes: 30, questions: 8, modes: ['voice', 'video'] }).modes, ['video', 'voice'], 'the admin can still allow video, kept in a fixed order');
+  assert.throws(() => store.createCode({ minutes: 5, questions: 2, modes: [] }), { status: 400 });
+  assert.throws(() => store.createCode({ minutes: 5, questions: 2, modes: ['hologram'] }), /hologram/);
+  const c = store.createCode({ minutes: 5, questions: 2, modes: ['voice'] });
+  assert.deepEqual(store.updateCode(c.code, { modes: ['illustrated'] }).modes, ['illustrated']);
+  assert.throws(() => store.updateCode(c.code, { modes: [] }), { status: 400 });
+  assert.deepEqual(store.codeModes({ code: 'OLD' }), ['video', 'illustrated', 'voice'], 'codes from before modes allow all three');
 });

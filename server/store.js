@@ -23,6 +23,26 @@ const write = (file, data) => {
   fs.renameSync(tmp, file);
 };
 
+/** The interview lengths a code can have: minutes -> number of main questions. */
+export const LENGTHS = { 5: 2, 10: 4, 30: 8 };
+/** The interviewer modes a code can allow. */
+export const MODES = ['video', 'illustrated', 'voice'];
+
+/** The modes a code allows. Codes made before modes existed allow all three. */
+export const codeModes = (c) => (Array.isArray(c?.modes) && c.modes.length ? c.modes : MODES);
+
+/**
+ * Check a list of modes from the admin: a non-empty subset of MODES, kept in MODES order.
+ * @param {unknown} modes
+ * @returns {string[]}
+ */
+function checkModes(modes) {
+  if (!Array.isArray(modes) || modes.length === 0) throw Object.assign(new Error('Choose at least one interviewer mode for the code.'), { status: 400 });
+  const unknown = modes.filter((m) => !MODES.includes(m));
+  if (unknown.length) throw Object.assign(new Error(`Unknown interviewer mode: ${unknown.join(', ')}. Use video, illustrated or voice.`), { status: 400 });
+  return MODES.filter((m) => modes.includes(m));
+}
+
 export const normalizeCode = (c) => String(c || '').trim().toUpperCase().replace(/\s+/g, '');
 
 /** Readable codes without look-alike characters (no 0/O, 1/I/L). */
@@ -64,18 +84,21 @@ export const findCode = (code) => codes.find((c) => c.code === normalizeCode(cod
  * @param {object} input
  * @param {string} [input.code] custom code; a random one when empty
  * @param {string} [input.label]
- * @param {number|string} input.minutes 5 or 10
- * @param {number|string} input.questions 2 or 4
+ * @param {number|string} input.minutes 5, 10 or 30
+ * @param {number|string} input.questions 2, 4 or 8, matching the minutes
  * @param {number|string|null} [input.maxUses] null or '' = unlimited
  * @param {string|null} [input.expiresAt] ISO date
+ * @param {string[]} [input.modes] interviewer modes the code allows; default all, or no video for 30 minutes
  */
-export function createCode({ code = '', label = '', minutes, questions, maxUses = null, expiresAt = null }) {
+export function createCode({ code = '', label = '', minutes, questions, maxUses = null, expiresAt = null, modes = undefined }) {
   minutes = Math.round(Number(minutes));
   questions = Math.round(Number(questions));
-  // The public demo offers two lengths only: Quick (5 min, 2 questions) and Standard (10 min, 4 questions).
-  if (!((minutes === 5 && questions === 2) || (minutes === 10 && questions === 4))) {
-    throw Object.assign(new Error('Choose Quick (5 min, 2 questions) or Standard (10 min, 4 questions).'), { status: 400 });
+  // Three lengths: Quick (5 min, 2 questions), Standard (10 min, 4) and Long (30 min, 8).
+  if (LENGTHS[minutes] !== questions) {
+    throw Object.assign(new Error('Choose Quick (5 min, 2 questions), Standard (10 min, 4 questions) or Long (30 min, 8 questions).'), { status: 400 });
   }
+  // A long interview on video uses a lot of avatar minutes, so it is off unless the admin turns it on.
+  const allowed = checkModes(modes ?? (minutes === 30 ? ['illustrated', 'voice'] : MODES));
   const value = code ? normalizeCode(code) : randomCode(`T${minutes}`);
   if (!/^[A-Z0-9-]{4,24}$/.test(value)) throw Object.assign(new Error('Codes use 4–24 letters, digits or dashes.'), { status: 400 });
   if (findCode(value)) throw Object.assign(new Error('That code already exists.'), { status: 409 });
@@ -84,6 +107,7 @@ export function createCode({ code = '', label = '', minutes, questions, maxUses 
     label: String(label).slice(0, 60),
     minutes,
     questions,
+    modes: allowed,
     maxUses: maxUses === '' || maxUses == null ? null : Math.max(1, Math.round(Number(maxUses))),
     uses: 0,
     active: true,
@@ -103,6 +127,7 @@ export function updateCode(code, patch) {
   if ('label' in patch) c.label = String(patch.label).slice(0, 60);
   if ('maxUses' in patch) c.maxUses = patch.maxUses === '' || patch.maxUses == null ? null : Math.max(1, Math.round(Number(patch.maxUses)));
   if ('expiresAt' in patch) c.expiresAt = patch.expiresAt || null;
+  if ('modes' in patch) c.modes = checkModes(patch.modes);
   saveCodes();
   return c;
 }

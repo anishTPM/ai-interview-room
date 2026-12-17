@@ -8,7 +8,16 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const PRESETS = [
   { label: 'Quick', minutes: 5, questions: 2 },
   { label: 'Standard', minutes: 10, questions: 4 },
+  { label: 'Long', minutes: 30, questions: 8 },
 ];
+const MODES = [
+  ['video', 'Video'],
+  ['illustrated', 'Illustrated'],
+  ['voice', 'Voice only'],
+];
+/** A long interview on video uses a lot of avatar minutes, so a new Long code leaves video off unless ticked. */
+const defaultModes = (minutes) => (minutes === 30 ? ['illustrated', 'voice'] : ['video', 'illustrated', 'voice']);
+const modeNames = (modes) => MODES.filter(([id]) => modes.includes(id)).map(([, name]) => name).join(', ');
 
 function statusOf(c) {
   if (!c.active) return ['off', 'Switched off'];
@@ -25,7 +34,7 @@ export default function Admin() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState('');
   const [anamForm, setAnamForm] = useState({ label: '', apiKey: '', avatarId: '', minutes: 30 });
-  const [form, setForm] = useState({ code: '', label: 'Standard', minutes: 10, questions: 4, maxUses: '', expiresAt: '' });
+  const [form, setForm] = useState({ code: '', label: 'Standard', minutes: 10, questions: 4, maxUses: '', expiresAt: '', modes: defaultModes(10) });
 
   const api = admin(token);
   const load = useCallback(async () => {
@@ -168,7 +177,7 @@ export default function Admin() {
                 value={form.minutes}
                 onChange={(e) => {
                   const p = PRESETS.find((x) => x.minutes === Number(e.target.value));
-                  setForm((f) => ({ ...f, minutes: p.minutes, questions: p.questions, label: !f.label || PRESETS.some((x) => x.label === f.label) ? p.label : f.label }));
+                  setForm((f) => ({ ...f, minutes: p.minutes, questions: p.questions, modes: defaultModes(p.minutes), label: !f.label || PRESETS.some((x) => x.label === f.label) ? p.label : f.label }));
                 }}
               >
                 {PRESETS.map((p) => (
@@ -190,7 +199,21 @@ export default function Admin() {
               <span className="label">Custom code</span>
               <input value={form.code} onChange={set('code')} placeholder="Generated" style={{ textTransform: 'uppercase' }} />
             </label>
-            <button className="btn-ribbon" disabled={busy}>
+            <fieldset className="create-modes">
+              <legend className="label">Interviewer modes this code allows</legend>
+              {MODES.map(([id, name]) => (
+                <label key={id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={form.modes.includes(id)}
+                    onChange={(e) => setForm((f) => ({ ...f, modes: e.target.checked ? [...f.modes, id] : f.modes.filter((m) => m !== id) }))}
+                  />
+                  {name}
+                  {id === 'video' && <span className="note"> (uses Anam minutes)</span>}
+                </label>
+              ))}
+            </fieldset>
+            <button className="btn-ribbon" disabled={busy || form.modes.length === 0}>
               Create code
             </button>
           </form>
@@ -237,7 +260,7 @@ export default function Admin() {
                       </td>
                       <td>{c.label || '–'}</td>
                       <td className="tnum">
-                        {c.minutes} min, {c.questions} q
+                        {c.minutes} min, {c.questions} q<div className="note">{modeNames(c.modes)}</div>
                       </td>
                       <td className="tnum">
                         {c.uses}
