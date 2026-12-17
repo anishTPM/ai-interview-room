@@ -3,6 +3,7 @@ import { goTo, load, save } from '../lib/persist.js';
 import { api } from '../lib/api.js';
 import { useStats } from '../lib/useStats.js';
 import { Icon, Ribbon } from './Marks.jsx';
+import OwnerLinks from './OwnerLinks.jsx';
 
 const SAMPLE_JD = `Technical Program Manager, Payments Platform
 
@@ -254,14 +255,8 @@ export default function Landing({ cfg, onReady }) {
         {cfg.owner?.name && (
           <p className="credit">
             Designed and built by {cfg.owner.name}
-            {cfg.owner.url && (
-              <>
-                <br />
-                <a href={cfg.owner.url} target="_blank" rel="noreferrer">
-                  {cfg.owner.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-                </a>
-              </>
-            )}
+            {(cfg.owner.url || cfg.owner.linkedin) && <br />}
+            <OwnerLinks owner={cfg.owner} />
           </p>
         )}
       </aside>

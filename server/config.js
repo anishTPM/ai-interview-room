@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { safeLinkedinUrl } from './ownerLinks.js';
 import { hasKeys as hasAnamKeys } from './anamKeys.js';
 
 const env = (k, d = '') => (process.env[k] ?? '').trim() || d;
@@ -27,7 +28,12 @@ function withCalmPace(vendor, params) {
 export const config = {
   port: num('API_PORT', 3001),
   // Optional credit shown on the page, e.g. OWNER_NAME=Anish OWNER_URL=https://anish3d.com
-  owner: { name: (process.env.OWNER_NAME || '').trim(), url: (process.env.OWNER_URL || '').trim() },
+  // OWNER_LINKEDIN=https://www.linkedin.com/in/your-profile
+  owner: {
+    name: (process.env.OWNER_NAME || '').trim(),
+    url: (process.env.OWNER_URL || '').trim(),
+    linkedin: safeLinkedinUrl(process.env.OWNER_LINKEDIN),
+  },
 
   agora: {
     appId: env('AGORA_APP_ID'),

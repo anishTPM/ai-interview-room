@@ -32,7 +32,7 @@ At your DNS provider, add an **A record**: `ai-interview.apps` → your VPS publ
    | `ANAM_API_KEY`, `ANAM_AVATAR_ID` | Optional video avatar. More accounts: `_2`, `_3`, or add them on `/admin` |
    | `ADMIN_TOKEN` | Required. `openssl rand -base64 24` |
    | `MAX_LIVE_SESSIONS` | Interviews at the same time (default 2) |
-   | `OWNER_NAME`, `OWNER_URL` | Optional credit, e.g. `Anish`, `https://anish3d.com` |
+   | `OWNER_NAME`, `OWNER_URL`, `OWNER_LINKEDIN` | Optional credit, e.g. `Anish`, `https://anish3d.com`, `https://www.linkedin.com/in/anish3d` |
    | `POSTHOG_KEY`, `POSTHOG_HOST` | Optional PostHog page analytics, cookieless. Project API key (`phc_…`) and `https://us.i.posthog.com` or `https://eu.i.posthog.com`. Turn on cookieless tracking in the PostHog project settings |
    | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_SINCE` | Optional: people here now and total visitors on the home page. Personal API key (`phx_…`) with Query Read only (keep it secret), the project number, and the start date |
 

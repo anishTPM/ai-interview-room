@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon, Stamp } from './Marks.jsx';
 import { Knots } from './Panels.jsx';
+import OwnerLinks from './OwnerLinks.jsx';
 import { callFigures } from '../lib/stats.js';
 
 const SIGNAL_RED = { 'lean no': true, no: true };
@@ -292,14 +293,8 @@ export default function Report({ data, onRestart, owner }) {
       {owner?.name && (
         <p className="credit" style={{ marginTop: '2rem' }}>
           Interview Room, designed and built by {owner.name}
-          {owner.url && (
-            <>
-              {' · '}
-              <a href={owner.url} target="_blank" rel="noreferrer">
-                {owner.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-              </a>
-            </>
-          )}
+          {(owner.url || owner.linkedin) && ' · '}
+          <OwnerLinks owner={owner} />
         </p>
       )}
     </div>
