@@ -10,6 +10,7 @@ import * as agora from './agora.js';
 import { chat, chatJson, detectReasoningControl } from './llm.js';
 import * as P from './prompts.js';
 import * as mock from './mock.js';
+import { openingLine, pickQuestions, QUESTION_TYPES, questionType, questionTypeChoices } from './questionPlan.js';
 import * as store from './store.js';
 import * as anamKeys from './anamKeys.js';
 import { createVisitorCounter, safePosthogSettings } from './visitorStats.js';
@@ -157,12 +158,13 @@ function limiter(max, windowMs) {
 }
 const codeCheckLimit = limiter(20, 10 * 60 * 1000);
 const sessionLimit = limiter(8, 60 * 60 * 1000);
+const prepareLimit = limiter(12, 60 * 60 * 1000); // reading a résumé and planning costs an LLM call
 
 const publicCode = (c) => ({ code: c.code, label: c.label, minutes: c.minutes, questions: c.questions });
 
 // ---------------- public API ----------------
 app.get('/api/config', (_req, res) => {
-  res.json({ ...capabilities(), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner, analytics: posthog.client });
+  res.json({ ...capabilities(), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner, analytics: posthog.client, questionTypes: questionTypeChoices() });
 });
 
 // PostHog (optional): page analytics in the browser, and visitor counts for the home page.
@@ -210,7 +212,7 @@ app.post(
       jd: String(jd).slice(0, 20000),
       numQuestions: c.questions,
       interviewerName: String(interviewerName).trim().slice(0, 30) || 'Maya',
-      stage: 'lobby',
+      stage: 'ready', // ready -> prepared (résumé read, questions planned) -> interview
       jdPoints: [],
       plan: null,
       currentQuestionId: null,
@@ -244,6 +246,7 @@ app.post(
     }
     const interviewer = interviewerType(req.body?.interviewer);
     if (!interviewer) return res.status(400).json({ error: 'Choose the video, illustrated or voice-only interviewer.' });
+    if (!s.plan) return res.status(409).json({ error: 'Share your résumé first, so your questions can be prepared before the interview.' });
     const c = store.findCode(s.code);
     const problem = store.codeProblem(c);
     if (problem) return res.status(403).json({ error: problem });
@@ -257,11 +260,15 @@ app.post(
     if (qi !== -1) queue.splice(qi, 1);
 
     s.interviewer = interviewer;
+    // The questions are ready, so the interviewer opens with a warm hello and the first question.
+    s.openingLine = openingLine(s, s.plan);
+    s.stage = 'interview';
+    s.currentQuestionId = s.plan.questions[0].id;
     const live = capabilities().mode === 'live';
     let rtc = null;
     if (live) {
       s.userUid = 2000 + Math.floor(Math.random() * 7000);
-      const greeting = `Hi ${s.candidateName.split(' ')[0]}! I'm ${s.interviewerName}, nice to meet you. How's your day going so far?`;
+      const greeting = s.openingLine;
       // The video avatar runs only when the visitor chose it; illustrated and voice-only use no Anam minutes.
       const wantsVideo = interviewer === 'video';
       // A visitor may bring their own Anam key for this one interview. It is passed straight to Agora,
@@ -273,7 +280,7 @@ app.post(
       s.anamKeyId = own ? null : key?.id || null;
       s.ownAnam = Boolean(own);
       if (wantsVideo && !key) console.log(`[anam] no video available for ${s.id.slice(0, 8)}, running without the avatar`);
-      s.agentId = await agora.startAgent({ channel: s.channel, userUid: s.userUid, systemPrompt: P.lobbyPrompt(s), greeting, avatar: key });
+      s.agentId = await agora.startAgent({ channel: s.channel, userUid: s.userUid, systemPrompt: P.interviewerPrompt(s), greeting, avatar: key });
       trackAgent(s.agentId);
       console.log(`[agent] started ${s.agentId} in ${s.channel}`);
       rtc = {
@@ -287,11 +294,12 @@ app.post(
       };
     }
     s.joinedAt = Date.now();
+    s.startedAt = s.joinedAt;
     s.endsAt = s.joinedAt + s.minutes * 60000;
     scheduleClock(s);
     store.useCode(s.code);
     store.countInterviewStarted();
-    res.json({ ...rtc, live, interviewer, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
+    res.json({ ...rtc, live, interviewer, plan: s.plan, openingLine: s.openingLine, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
   }),
 );
 
@@ -330,47 +338,30 @@ async function readResume(file, text) {
   return file.buffer.toString('utf8').trim();
 }
 
-// 3) Resume handed over: the interviewer reads it, builds a JD x resume question plan, and starts the interview.
+// 1b) Before the room: read the résumé and plan the questions for the chosen question type, so the interview
+// can open with the first question. Can be run again (another résumé or type) until the interview starts.
 app.post(
-  '/api/session/:id/resume',
+  '/api/session/:id/prepare',
+  prepareLimit,
   upload.single('resume'),
   wrap(async (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
-    if (s.endedAt || s.timeUp) return res.status(410).json({ error: 'Time is up for this interview.' });
-    s.resumeText = (await readResume(req.file, req.body?.text)).slice(0, 20000);
-    if (s.resumeText.length < 100) return res.status(400).json({ error: 'Could not read text from that file. Is it a scanned image PDF?' });
+    if (s.joinedAt) return res.status(409).json({ error: 'The interview has already started, so its questions are fixed.' });
+    const type = questionType(req.body?.questionType);
+    if (!type) return res.status(400).json({ error: `Choose a question type: ${Object.values(QUESTION_TYPES).map((t) => t.label).join(', ')}.` });
+    const resumeText = (await readResume(req.file, req.body?.text)).slice(0, 20000);
+    if (resumeText.length < 100) return res.status(400).json({ error: 'Could not read text from that file. Is it a scanned image PDF? Try a text PDF or a .txt file.' });
 
-    // While the plan is being built, the interviewer fills the silence the way a person skimming a CV would.
-    const fillers = [];
-    if (s.agentId) {
-      const say = (text, priority = 'APPEND') => agora.speak(s.agentId, text, priority).catch((e) => console.warn('[speak]', e.message));
-      say('Got it, thank you! Give me a moment to go through this.', 'INTERRUPT');
-      fillers.push(setTimeout(() => say("Mm, okay... there's some interesting stuff in here."), 11000));
-      fillers.push(setTimeout(() => say('Sorry, just a few more seconds, I want to tailor this properly to the role.'), 23000));
-    }
-
-    try {
-      s.plan = hasLlm() ? await chatJson(P.planMessages(s), { model: config.llm.analysisModel, temperature: 0.5, maxTokens: 4000 }) : mock.mockPlan(s);
-    } catch (e) {
-      if (s.agentId) agora.speak(s.agentId, 'Sorry, my laptop just froze on me. Could you share the resume once more?', 'INTERRUPT').catch(() => {});
-      throw e;
-    } finally {
-      fillers.forEach(clearTimeout);
-    }
-    s.plan.questions = (s.plan.questions || []).slice(0, s.numQuestions);
-    const q1 = s.plan.questions[0];
-    const n = s.plan.questions.length;
-    s.openingLine = `${s.plan.reading_remark} Okay, so here's how this will go: ${n === 1 ? 'one question' : `${n} questions`} in about ${s.minutes} minutes. A minute or so per answer is perfect. Let's start easy. ${q1.question}`;
-    s.stage = 'interview';
-    s.currentQuestionId = q1.id;
-    s.startedAt = Date.now();
-
-    if (s.agentId) {
-      await agora.updatePrompt(s.agentId, P.interviewerPrompt(s));
-      await agora.speak(s.agentId, s.openingLine, 'APPEND');
-    }
-    res.json({ plan: s.plan, openingLine: s.openingLine, resumeChars: s.resumeText.length });
+    s.resumeText = resumeText;
+    s.questionType = type;
+    const poolSize = s.numQuestions + 3;
+    const seed = crypto.randomBytes(3).toString('hex');
+    const plan = hasLlm() ? await chatJson(P.planMessages(s, poolSize, seed), { model: config.llm.analysisModel, temperature: 0.9, maxTokens: 4000 }) : mock.mockPlan(s, poolSize);
+    plan.questions = pickQuestions(plan.questions, s.numQuestions);
+    s.plan = plan;
+    s.stage = 'prepared';
+    res.json({ questionType: type, questions: plan.questions.length, highlights: plan.resume_highlights.length, resumeChars: resumeText.length });
   }),
 );
 
@@ -383,7 +374,8 @@ app.post(
     if (s.timeUp || s.endedAt) return res.json({ text: "We're out of time, so let's stop there. Thank you, your feedback report is coming up." });
     const messages = (req.body.messages || []).slice(-30);
     if (!hasLlm()) return res.json({ text: mock.mockReply(s, messages) });
-    const system = s.stage === 'interview' ? P.interviewerPrompt(s) : P.lobbyPrompt(s);
+    if (s.stage !== 'interview') return res.status(409).json({ error: 'The interview has not started yet.' });
+    const system = P.interviewerPrompt(s);
     const text = await chat([{ role: 'system', content: system }, ...messages], { temperature: 0.7, maxTokens: 180 });
     res.json({ text: text.trim() });
   }),

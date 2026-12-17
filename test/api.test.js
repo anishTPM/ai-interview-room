@@ -22,10 +22,22 @@ const call = async (method, url, body, headers = {}) => {
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 };
-const newSession = async () => {
-  const r = await call('POST', '/api/session', { code, candidateName: 'Test', role: 'Program Manager', jd: JD });
+const RESUME = `Sam Test, Program Manager.
+Senior Program Manager, Acme Pay (2022 to now): led the rollout of a new payments platform across five teams.
+Program Manager, Northwind (2018 to 2022): ran quarterly planning and cut release delays by a third.
+Scrum Master, Contoso (2014 to 2018): coached three teams through the move to agile delivery.`;
+/** A session with the job read but no résumé yet. */
+const newBareSession = async () => {
+  const r = await call('POST', '/api/session', { code, candidateName: 'Sam Test', role: 'Program Manager', jd: JD });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.id;
+};
+/** A session ready for the room: résumé read and questions planned. */
+const newSession = async (questionType = 'mixed') => {
+  const id = await newBareSession();
+  const r = await call('POST', `/api/session/${id}/prepare`, { text: RESUME, questionType });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return id;
 };
 
 before(async () => {
@@ -119,6 +131,43 @@ test('the visitor picks the interviewer: video, illustrated or voice only', asyn
   const back = await call('POST', `/api/session/${s}/join`, { interviewer: 'video' });
   assert.equal(back.body.rejoin, true);
   assert.equal(back.body.interviewer, 'voice', 'a rejoin keeps the original choice');
+  await call('POST', `/api/session/${s}/leave`);
+});
+
+test('the résumé and question type are prepared before the room, and the interview opens with the first question', async () => {
+  const cfg = await call('GET', '/api/config');
+  assert.deepEqual(
+    cfg.body.questionTypes.map((t) => t.id),
+    ['mixed', 'behavioural', 'technical', 'situational', 'leadership', 'role', 'motivation'],
+  );
+
+  const s = await newBareSession();
+  const early = await call('POST', `/api/session/${s}/join`, { interviewer: 'voice' });
+  assert.equal(early.status, 409, 'no room before the questions are ready');
+  assert.match(early.body.error, /résumé/);
+  assert.equal((await call('POST', `/api/session/${s}/prepare`, { text: RESUME, questionType: 'trivia' })).status, 400);
+  assert.equal((await call('POST', `/api/session/${s}/prepare`, { text: 'too short', questionType: 'technical' })).status, 400);
+
+  const prep = await call('POST', `/api/session/${s}/prepare`, { text: RESUME, questionType: 'technical' });
+  assert.equal(prep.status, 200, JSON.stringify(prep.body));
+  assert.equal(prep.body.questionType, 'technical');
+  assert.equal(prep.body.questions, 2, 'the Quick code has 2 questions');
+
+  const join = await call('POST', `/api/session/${s}/join`, { interviewer: 'voice' });
+  assert.equal(join.status, 200, JSON.stringify(join.body));
+  const [q1, q2] = join.body.plan.questions;
+  assert.deepEqual(join.body.plan.questions.map((q) => q.id), ['Q1', 'Q2']);
+  assert.match(q1.question, /most recent role/, 'the first question is about the latest job');
+  assert.equal(q2.type, 'technical', 'the rest follow the chosen type');
+  assert.match(join.body.openingLine, /^Hi Sam! I'm Maya/);
+  assert.match(join.body.openingLine, /gone through your résumé/);
+  assert.ok(join.body.openingLine.endsWith(q1.question), 'the opening ends with the first question');
+
+  const late = await call('POST', `/api/session/${s}/prepare`, { text: RESUME, questionType: 'mixed' });
+  assert.equal(late.status, 409, 'questions are fixed once the interview starts');
+  const reply = await call('POST', `/api/session/${s}/reply`, { messages: [{ role: 'assistant', content: join.body.openingLine }, { role: 'user', content: 'I led the payments rollout.' }] });
+  assert.equal(reply.status, 200);
+  assert.ok(reply.body.text);
   await call('POST', `/api/session/${s}/leave`);
 });
 

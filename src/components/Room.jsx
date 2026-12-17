@@ -5,7 +5,6 @@ import { load, save } from '../lib/persist.js';
 import IllustratedInterviewer from './IllustratedInterviewer.jsx';
 import VoiceOrb from './VoiceOrb.jsx';
 import { useDeviceCheck } from '../lib/useDeviceCheck.js';
-import ResumeHandoff from './ResumeHandoff.jsx';
 import { AgoraStats, CoachPanel, Knots, QuestionRibbon, TranscriptPanel } from './Panels.jsx';
 import { Icon } from './Marks.jsx';
 
@@ -41,7 +40,7 @@ function Countdown({ seconds, total, started }) {
 export default function Room({ cfg, session, onEnd, onExit }) {
   // Back after a refresh mid-interview: rejoin straight away. Otherwise wait for the device check and Start.
   const [resuming] = useState(() => load().joinedId === session.id);
-  const [phase, setPhase] = useState(resuming ? 'connecting' : 'setup'); // setup | queued | connecting | lobby | reading | interview | ending | blocked | over
+  const [phase, setPhase] = useState(resuming ? 'connecting' : 'setup'); // setup | queued | connecting | interview | ending | blocked | over
   const [error, setError] = useState('');
   const [blocked, setBlocked] = useState('');
   const [queuePos, setQueuePos] = useState(0);
@@ -51,8 +50,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   const [avatarTrack, setAvatarTrack] = useState(null);
   const [stats, setStats] = useState([]);
   const [latencies, setLatencies] = useState([]);
-  const [handoff, setHandoff] = useState('idle');
-  const [fileName, setFileName] = useState('');
   const [plan, setPlan] = useState(null);
   const [currentId, setCurrentId] = useState(null);
   const [followups, setFollowups] = useState({});
@@ -70,7 +67,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   const engineRef = useRef(null);
   const selfRef = useRef(null);
   const avatarRef = useRef(null);
-  const fileRef = useRef(null);
   const itemsRef = useRef([]);
   const planRef = useRef(null);
   const currentRef = useRef(null);
@@ -191,7 +187,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
         const mine = kept?.id === session.id ? kept : null;
         planRef.current = join.plan;
         setPlan(join.plan);
-        setHandoff('done');
         interviewStartedAt.current = mine?.interviewStartedAt || Date.now();
         if (mine?.startedAt) {
           startedAt.current = mine.startedAt;
@@ -241,10 +236,17 @@ export default function Room({ cfg, session, onEnd, onExit }) {
           setTimeout(() => setError(''), 6000);
           return;
         }
-        setPhase('lobby');
-        if (!join.live && !join.rejoin) {
+        // The questions were prepared before the room: start the interview with the first one.
+        planRef.current = join.plan;
+        setPlan(join.plan);
+        interviewStartedAt.current = Date.now();
+        currentRef.current = join.plan.questions[0]?.id;
+        setCurrentId(currentRef.current);
+        setAsked(new Set([currentRef.current]));
+        setPhase('interview');
+        if (!join.live) {
           await wait(600);
-          engine.say(`Hi ${names.user}! I'm ${session.interviewerName}, nice to meet you. Before we get going, could you share your résumé with me? There's a Share résumé button just below.`);
+          engine.say(join.openingLine);
         }
       } catch (e) {
         console.error(e);
@@ -305,48 +307,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
     if (avatarTrack && avatarRef.current) avatarTrack.play(avatarRef.current, { fit: 'contain' });
   }, [avatarTrack, session.id]);
 
-  // ---------- résumé handoff ----------
-  const onResume = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || endingRef.current) return;
-    setFileName(file.name);
-    setPhase('reading');
-    setHandoff('flying');
-    setTab('questions');
-    const engine = engineRef.current;
-    const upload = api.uploadResume(session.id, file);
-    await wait(1100);
-    setHandoff('reading');
-    if (!live) engine.say('Got it, thank you! Give me a moment to go through this.');
-    try {
-      const [res] = await Promise.all([upload, wait(5400)]);
-      planRef.current = res.plan;
-      setPlan(res.plan);
-      setHandoff('noted');
-      await wait(Math.min(10, res.plan.resume_highlights.length) * 380 + 1800);
-      setHandoff('done');
-      setPhase('interview');
-      // eslint-disable-next-line react-hooks/purity -- runs in the résumé upload handler, not during render
-      interviewStartedAt.current = Date.now();
-      currentRef.current = res.plan.questions[0]?.id;
-      setCurrentId(currentRef.current);
-      setAsked(new Set([currentRef.current]));
-      if (!live && !endingRef.current) await engine.say(res.openingLine);
-      setTab('transcript');
-    } catch (err) {
-      setHandoff('idle');
-      if (err.status === 410 || endingRef.current) {
-        if (endingRef.current) setPhase('over');
-        else endInterview();
-        return;
-      }
-      setPhase('lobby');
-      setError(err.message);
-      setTimeout(() => setError(''), 12000);
-    }
-  };
-
   // ---------- end ----------
   const coach = useMemo(() => coachMetrics(items.filter((t) => t.final), thinkTimes), [items, thinkTimes]);
 
@@ -396,13 +356,13 @@ export default function Room({ cfg, session, onEnd, onExit }) {
 
   const lastAgent = [...items].reverse().find((t) => t.role === 'assistant');
   const caption = agentState === 'speaking' && lastAgent ? lastAgent.text : '';
-  const shownState = handoff === 'reading' || handoff === 'flying' ? 'reading' : agentState;
+  const shownState = agentState;
   const curQ = plan?.questions.find((q) => q.id === currentId);
   const jdOf = (id) => session.jdPoints.find((p) => p.id === id);
   const rsOf = (id) => plan?.resume_highlights.find((p) => p.id === id);
   const userLevel = phase === 'setup' ? device.level : levels.user;
   const showCam = phase === 'setup' ? device.cam === 'ok' : cam;
-  const stateWord = shownState === 'speaking' ? 'Speaking' : shownState === 'thinking' ? 'Thinking' : shownState === 'reading' ? 'Reading your résumé' : 'Listening';
+  const stateWord = shownState === 'speaking' ? 'Speaking' : shownState === 'thinking' ? 'Thinking' : 'Listening';
 
   return (
     <div className="room">
@@ -441,7 +401,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
                   </span>
                 )}
               </div>
-              <ResumeHandoff phase={handoff} fileName={fileName} interviewerName={session.interviewerName} highlights={plan?.resume_highlights} jdCount={session.jdPoints.length} questionCount={plan?.questions.length} />
               {phase === 'setup' && (
                 <div className="overlay setup-overlay">
                   <div className="setup">
@@ -583,7 +542,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
             </div>
           ) : (
             <div className={`caption-strip ${caption ? '' : 'idle'}`} aria-live="polite">
-              {caption ? (caption.length > 220 ? '…' + caption.slice(-220) : caption) : phase === 'lobby' ? `${session.interviewerName} will ask for your résumé. Use Share résumé when you're ready.` : 'Captions appear here while the interviewer speaks.'}
+              {caption ? (caption.length > 220 ? '…' + caption.slice(-220) : caption) : 'Captions appear here while the interviewer speaks.'}
             </div>
           )}
           {curQ && phase === 'interview' && caption && (
@@ -607,18 +566,6 @@ export default function Room({ cfg, session, onEnd, onExit }) {
               <Icon name={cam ? 'cam' : 'camOff'} />
               {cam ? 'Camera off' : 'Camera on'}
             </button>
-            {phase === 'lobby' ? (
-              <button className="btn-ribbon" onClick={() => fileRef.current?.click()}>
-                <Icon name="doc" />
-                Share résumé
-              </button>
-            ) : (
-              <button className="btn-line" disabled>
-                <Icon name="doc" />
-                {plan ? 'Résumé shared' : 'Share résumé'}
-              </button>
-            )}
-            <input ref={fileRef} type="file" accept=".pdf,.txt,application/pdf,text/plain" className="sr-file" aria-label="Résumé file, PDF or text" onChange={onResume} tabIndex={-1} />
             <span className="spacer" />
             <button className="btn-line danger" onClick={endInterview} disabled={['setup', 'ending', 'connecting', 'queued', 'blocked', 'over'].includes(phase)}>
               <Icon name="end" />
