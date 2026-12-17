@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { goTo, load, save } from '../lib/persist.js';
 import { api } from '../lib/api.js';
+import { track } from '../lib/analytics.js';
 import { useStats } from '../lib/useStats.js';
 import { Icon, Ribbon } from './Marks.jsx';
 import OwnerLinks from './OwnerLinks.jsx';
@@ -163,6 +164,7 @@ export default function Landing({ cfg, onReady }) {
       }
       setPreparing(false);
     }
+    track('interview_prepared', { question_type: qType, interviewer_type: chosen, own_anam_key: Boolean(k) });
     onReady({ ...session, interviewer: chosen, questionType: qType, ownAnam: k ? { apiKey: k, avatarId: a } : null });
   };
 
@@ -187,6 +189,7 @@ export default function Landing({ cfg, onReady }) {
     try {
       const t = await api.checkCode(code);
       setTerms(t);
+      track('access_code_accepted', { interview_minutes: t.minutes, question_count: t.questions });
       setStep('jd');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e2) {
@@ -203,6 +206,7 @@ export default function Landing({ cfg, onReady }) {
     try {
       const s = await api.createSession({ ...form, code: terms.code });
       setSession({ ...s, ...form, code: terms.code });
+      track('job_post_submitted', { requirement_count: s.jdPoints?.length, has_company: Boolean(form.company), used_sample_posting: form.jd === SAMPLE_JD });
       setStep('ready');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e2) {

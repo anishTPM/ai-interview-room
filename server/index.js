@@ -14,6 +14,7 @@ import { openingLine, pickQuestions, QUESTION_TYPES, questionType, questionTypeC
 import * as store from './store.js';
 import * as anamKeys from './anamKeys.js';
 import { createVisitorCounter, safePosthogSettings } from './visitorStats.js';
+import { appLog } from './posthogLogs.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = express();
@@ -221,8 +222,9 @@ app.post(
       createdAt: Date.now(),
     };
     s.interviewerTitle = `hiring manager for the ${s.role} position`;
-    s.jdPoints = hasLlm() ? (await chatJson(P.jdPointsMessages(s), { temperature: 0.2 })).points : mock.mockJdPoints(s.jd);
+    s.jdPoints = hasLlm() ? (await chatJson(P.jdPointsMessages(s), { temperature: 0.2, trace: { sessionId: s.id, name: 'jd_points' } })).points : mock.mockJdPoints(s.jd);
     sessions.set(s.id, s);
+    appLog.info('interview session created', { session_id: s.id, minutes: s.minutes, num_questions: s.numQuestions, jd_points: s.jdPoints.length, llm: hasLlm() });
     res.json({ id: s.id, jdPoints: s.jdPoints, interviewerName: s.interviewerName, numQuestions: s.numQuestions, minutes: s.minutes });
   }),
 );
@@ -299,6 +301,7 @@ app.post(
     scheduleClock(s);
     store.useCode(s.code);
     store.countInterviewStarted();
+    appLog.info('interview started', { session_id: s.id, interviewer, live, minutes: s.minutes, video_avatar: Boolean(s.anamKeyId || s.ownAnam) });
     res.json({ ...rtc, live, interviewer, plan: s.plan, openingLine: s.openingLine, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
   }),
 );
@@ -357,7 +360,7 @@ app.post(
     s.questionType = type;
     const poolSize = s.numQuestions + 3;
     const seed = crypto.randomBytes(3).toString('hex');
-    const plan = hasLlm() ? await chatJson(P.planMessages(s, poolSize, seed), { model: config.llm.analysisModel, temperature: 0.9, maxTokens: 4000 }) : mock.mockPlan(s, poolSize);
+    const plan = hasLlm() ? await chatJson(P.planMessages(s, poolSize, seed), { model: config.llm.analysisModel, temperature: 0.9, maxTokens: 4000, trace: { sessionId: s.id, name: 'question_plan' } }) : mock.mockPlan(s, poolSize);
     plan.questions = pickQuestions(plan.questions, s.numQuestions);
     s.plan = plan;
     s.stage = 'prepared';
@@ -376,7 +379,7 @@ app.post(
     if (!hasLlm()) return res.json({ text: mock.mockReply(s, messages) });
     if (s.stage !== 'interview') return res.status(409).json({ error: 'The interview has not started yet.' });
     const system = P.interviewerPrompt(s);
-    const text = await chat([{ role: 'system', content: system }, ...messages], { temperature: 0.7, maxTokens: 180 });
+    const text = await chat([{ role: 'system', content: system }, ...messages], { temperature: 0.7, maxTokens: 180, trace: { sessionId: s.id, name: 'interviewer_reply' } });
     res.json({ text: text.trim() });
   }),
 );
@@ -391,7 +394,7 @@ app.post(
     const { text, recent = '' } = req.body;
     let label;
     try {
-      label = hasLlm() ? await chatJson(P.classifyMessages(s, text, recent), { temperature: 0, maxTokens: 120 }) : mock.mockClassify(s, text);
+      label = hasLlm() ? await chatJson(P.classifyMessages(s, text, recent), { temperature: 0, maxTokens: 120, trace: { sessionId: s.id, name: 'classify_turn' } }) : mock.mockClassify(s, text);
     } catch {
       label = { kind: 'smalltalk', question_id: null, note: '' };
     }
@@ -446,10 +449,11 @@ app.post(
     const turns = (req.body.transcript || []).slice(0, 400);
     const transcript = turns.map((t) => `${t.role === 'user' ? s.candidateName : s.interviewerName}${t.questionId ? ` [${t.questionId}${t.kind === 'followup' ? ' follow-up' : ''}]` : ''}: ${t.text}`).join('\n');
     const report = hasLlm()
-      ? await chatJson(P.reportMessages(s, transcript, req.body.coach), { model: config.llm.analysisModel, temperature: 0.3, maxTokens: 4000 })
+      ? await chatJson(P.reportMessages(s, transcript, req.body.coach), { model: config.llm.analysisModel, temperature: 0.3, maxTokens: 4000, trace: { sessionId: s.id, name: 'performance_report' } })
       : mock.mockReport(s, turns, req.body.coach);
     s.report = report;
     if (wasLive) store.countInterviewCompleted();
+    appLog.info('interview report generated', { session_id: s.id, end_reason: s.endReason, turns: turns.length, llm: hasLlm() });
     res.json({ report, plan: s.plan, jdPoints: s.jdPoints, followups: s.followups });
   }),
 );
@@ -524,5 +528,6 @@ await detectReasoningControl();
 app.listen(config.port, () => {
   const c = capabilities();
   console.log(`[api] http://localhost:${config.port}  mode=${c.mode} avatar=${c.avatar} llm=${c.llm} maxLive=${MAX_LIVE} admin=${ADMIN_TOKEN ? 'on' : 'off'}`);
+  appLog.info('api server started', { mode: c.mode, avatar: c.avatar, llm: c.llm, max_live: MAX_LIVE });
   if (c.missing.length) console.log(`[api] not configured: ${c.missing.join(', ')}`);
 });
