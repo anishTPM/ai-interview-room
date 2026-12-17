@@ -34,11 +34,13 @@ This is a short practice demo, so keep every question EASY and friendly. Each on
 Avoid: system design, coding, brain-teasers, numbers to calculate, hypotheticals with many moving parts, or anything that needs a long story.
 Questions are spoken aloud: one question per item, plain everyday words, under 25 words, never multi-part.
 The reading_remark is said right before Q1, so it must mention a DIFFERENT resume fact than Q1 does (never say the same fact twice in a row).
+resume_highlights: 6 to 10 items, the concrete facts an interviewer would circle.
+Return plain JSON only: no comments, no trailing commas, no text before or after it.
 
 Return JSON only:
 {
  "candidate_first_name": "<first name from resume or the given name>",
- "resume_highlights": [{"id":"R1","text":"<a concrete resume fact, max 14 words>"}],   // 6 to 10 items, the facts an interviewer would circle
+ "resume_highlights": [{"id":"R1","text":"<a concrete resume fact, max 14 words>"}],
  "reading_remark": "<one natural, specific sentence the interviewer says TO the candidate about their resume, in second person (you/your), never naming them in third person, e.g. 'The payments work across four gateways really caught my eye.' max 25 words>",
  "questions": [{
    "id":"Q1",
