@@ -134,7 +134,7 @@ test('the visitor picks the interviewer: video, illustrated or voice only', asyn
   await call('POST', `/api/session/${s}/leave`);
 });
 
-test('the résumé and question type are prepared before the room, and the interview opens with the first question', async () => {
+test('the résumé and question type are prepared before the room, the interview opens with the first question, and the report has every section', async () => {
   const cfg = await call('GET', '/api/config');
   assert.deepEqual(
     cfg.body.questionTypes.map((t) => t.id),
@@ -157,7 +157,9 @@ test('the résumé and question type are prepared before the room, and the inter
   assert.equal(join.status, 200, JSON.stringify(join.body));
   const [q1, q2] = join.body.plan.questions;
   assert.deepEqual(join.body.plan.questions.map((q) => q.id), ['Q1', 'Q2']);
-  assert.match(q1.question, /most recent role/, 'the first question is about the latest job');
+  assert.match(q1.question, /Acme Pay/, 'the first question is about the latest organisation, by name');
+  assert.ok(!q1.question.includes('payments platform'), 'not about one résumé bullet');
+  assert.equal(q1.resume_point_id, null);
   assert.equal(q2.type, 'technical', 'the rest follow the chosen type');
   assert.match(join.body.openingLine, /^Hi Sam! I'm Maya/);
   assert.match(join.body.openingLine, /gone through your résumé/);
@@ -168,6 +170,13 @@ test('the résumé and question type are prepared before the room, and the inter
   const reply = await call('POST', `/api/session/${s}/reply`, { messages: [{ role: 'assistant', content: join.body.openingLine }, { role: 'user', content: 'I led the payments rollout.' }] });
   assert.equal(reply.status, 200);
   assert.ok(reply.body.text);
+  const end = await call('POST', `/api/session/${s}/end`, { transcript: [{ role: 'user', text: 'I led the payments rollout.' }], coach: { wpm: 140 } });
+  assert.equal(end.status, 200, JSON.stringify(end.body));
+  const report = end.body.report;
+  assert.deepEqual(report.assessment.map((a) => a.key), ['relevance', 'experience', 'structure', 'evidence', 'communication', 'judgement']);
+  assert.equal(report.overall_score, Math.round(report.assessment.reduce((n, a) => n + a.score, 0) / 6));
+  assert.ok(report.sentiment.overall && report.communication.tone && report.key_insights.length);
+  assert.ok(report.questions.every((q) => q.ideal_answer), 'every question has an ideal answer');
   await call('POST', `/api/session/${s}/leave`);
 });
 
@@ -210,4 +219,18 @@ test('the admin page can refresh freely; only wrong tokens are limited', async (
   assert.equal(status, 429, 'guessing is stopped');
   assert.ok(tries <= 11, `stopped after ${tries} wrong tokens`);
   assert.equal((await call('GET', '/api/admin/overview', null, h)).status, 429, 'once locked, even the right token waits, so a guess cannot slip through');
+});
+
+test('practising again on the same résumé and job brings a question not asked last time', async () => {
+  const resume = `${RESUME}\nVolunteer mentor for new program managers.`;
+  const askedQuestions = [];
+  for (let i = 0; i < 2; i++) {
+    const s = await newBareSession();
+    assert.equal((await call('POST', `/api/session/${s}/prepare`, { text: resume, questionType: 'behavioural' })).status, 200);
+    const join = await call('POST', `/api/session/${s}/join`, { interviewer: 'voice' });
+    assert.equal(join.status, 200, JSON.stringify(join.body));
+    askedQuestions.push(join.body.plan.questions[1].question);
+    await call('POST', `/api/session/${s}/leave`);
+  }
+  assert.notEqual(askedQuestions[1], askedQuestions[0]);
 });

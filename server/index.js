@@ -10,7 +10,8 @@ import * as agora from './agora.js';
 import { chat, chatJson, detectReasoningControl } from './llm.js';
 import * as P from './prompts.js';
 import * as mock from './mock.js';
-import { openingLine, pickQuestions, QUESTION_TYPES, questionType, questionTypeChoices } from './questionPlan.js';
+import { normalizeReport } from './report.js';
+import { createQuestionMemory, openingLine, pickQuestions, planBrief, QUESTION_TYPES, questionType, questionTypeChoices } from './questionPlan.js';
 import * as store from './store.js';
 import * as anamKeys from './anamKeys.js';
 import { createVisitorCounter, safePosthogSettings } from './visitorStats.js';
@@ -26,6 +27,8 @@ const ADMIN_TOKEN = (process.env.ADMIN_TOKEN || '').trim();
 
 /** In-memory sessions; codes and counters persist in data/. */
 const sessions = new Map();
+// Questions already asked per résumé and job (in memory, 24 hours), so practising again brings new ones.
+const questionMemory = createQuestionMemory();
 
 // ---------------- agents: never leave one running ----------------
 // Agents this server started are recorded on disk, so a restart can stop the ones it orphaned.
@@ -376,9 +379,14 @@ app.post(
     s.resumeText = resumeText;
     s.questionType = type;
     const poolSize = s.numQuestions + 3;
-    const seed = crypto.randomBytes(3).toString('hex');
-    const plan = hasLlm() ? await chatJson(P.planMessages(s, poolSize, seed), { model: config.llm.analysisModel, temperature: 0.9, maxTokens: 6000 }) : mock.mockPlan(s, poolSize);
-    plan.questions = pickQuestions(plan.questions, s.numQuestions);
+    const memoryKey = crypto.createHash('sha256').update(`${s.role}\n${s.jd}\n${resumeText}`).digest('hex');
+    const asked = questionMemory.recent(memoryKey);
+    const brief = planBrief(s.jdPoints, poolSize - 1);
+    const plan = hasLlm()
+      ? await chatJson(P.planMessages(s, poolSize, brief, asked), { model: config.llm.analysisModel, temperature: 0.9, maxTokens: 6000 })
+      : mock.mockPlan(s, poolSize, Math.random, brief);
+    plan.questions = pickQuestions(plan.questions, s.numQuestions, Math.random, asked);
+    questionMemory.remember(memoryKey, plan.questions.map((q) => q.question));
     s.plan = plan;
     s.stage = 'prepared';
     res.json({ questionType: type, questions: plan.questions.length, highlights: plan.resume_highlights.length, resumeChars: resumeText.length });
@@ -465,9 +473,10 @@ app.post(
     if (s.report) return res.json({ report: s.report, plan: s.plan, jdPoints: s.jdPoints, followups: s.followups });
     const turns = (req.body.transcript || []).slice(0, 400);
     const transcript = turns.map((t) => `${t.role === 'user' ? s.candidateName : s.interviewerName}${t.questionId ? ` [${t.questionId}${t.kind === 'followup' ? ' follow-up' : ''}]` : ''}: ${t.text}`).join('\n');
-    const report = hasLlm()
-      ? await chatJson(P.reportMessages(s, transcript, req.body.coach), { model: config.llm.analysisModel, temperature: 0.3, maxTokens: 6000 })
+    const raw = hasLlm()
+      ? await chatJson(P.reportMessages(s, transcript, req.body.coach), { model: config.llm.analysisModel, temperature: 0.3, maxTokens: 9000 })
       : mock.mockReport(s, turns, req.body.coach);
+    const report = normalizeReport(raw, s.plan, s.jdPoints);
     s.report = report;
     if (wasLive) store.countInterviewCompleted();
     res.json({ report, plan: s.plan, jdPoints: s.jdPoints, followups: s.followups });

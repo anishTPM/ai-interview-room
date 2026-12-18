@@ -1,4 +1,6 @@
 // Offline fallbacks used when no LLM key is configured, so the whole UI can be clicked through.
+import { OPENING_ANGLES } from './questionPlan.js';
+import { ASSESSMENT } from './report.js';
 
 export function mockJdPoints(jd) {
   const lines = jd
@@ -51,12 +53,13 @@ const MOCK_POOL = {
 };
 
 /**
- * The rehearsal plan (no LLM): Q1 asks about the most recent role, then easy questions of the chosen type, in random order.
+ * The rehearsal plan (no LLM): Q1 asks about the latest organisation, then easy questions of the chosen type, in random order.
  * @param {any} s the session
  * @param {number} poolSize how many questions to return (the server picks from them)
  * @param {() => number} [random]
+ * @param {{ opening: string }} [brief] the angles the server drew for this run
  */
-export function mockPlan(s, poolSize, random = Math.random) {
+export function mockPlan(s, poolSize, random = Math.random, brief = undefined) {
   const facts = s.resumeText
     .split(/\n|•/)
     .map((l) => l.trim())
@@ -72,7 +75,10 @@ export function mockPlan(s, poolSize, random = Math.random) {
   if (pool.length < poolSize - 1) pool.push(...toPool(Object.keys(MOCK_POOL).filter((t) => !types.includes(t))));
   // The latest job line, e.g. "Senior PM, Acme Pay (2022 to now): led..." -> "Senior PM at Acme Pay".
   const latest = facts[0]?.text.split(/[(:]/)[0].trim().replace(/,\s*/, ' at ');
-  const recent = latest ? `In your most recent role, as ${latest}, what was your main focus?` : 'Tell me about your most recent role. What was your main focus there?';
+  // Q1 is about the latest organisation as a whole, from the angle the server drew.
+  const org = latest?.includes(' at ') ? latest.split(' at ').slice(1).join(' at ') : 'your current organisation';
+  const angle = brief?.opening ?? OPENING_ANGLES[0];
+  const recent = `Thinking about ${org}, tell me about ${angle.replace(/\btheir\b/g, 'your').replace(/\bthey\b/g, 'you')}.`;
   const asked = [{ type: 'role-depth', q: recent }, ...pool].slice(0, poolSize);
   const questions = asked.map(({ type, q }, i) => ({
     id: `Q${i + 1}`,
@@ -80,7 +86,7 @@ export function mockPlan(s, poolSize, random = Math.random) {
     competency: type === 'role' ? 'Role knowledge' : type[0].toUpperCase() + type.slice(1),
     type,
     jd_point_id: jd[i % jd.length].id,
-    resume_point_id: facts[i] ? facts[i].id : null,
+    resume_point_id: i > 0 && facts[i] ? facts[i].id : null,
     why: `Checks ${type} against "${jd[i % jd.length].text}".`,
     look_for: ['own actions', 'concrete example', 'measurable outcome'],
   }));
@@ -127,11 +133,12 @@ export function mockReport(s, transcriptTurns, coach) {
   const words = answers.reduce((n, a) => n + a.text.split(/\s+/).length, 0);
   const base = Math.min(85, 40 + Math.round(words / 25));
   return {
-    overall_score: base,
-    hire_signal: base > 70 ? 'lean yes' : 'lean no',
     headline: 'Offline sample report: add an LLM key for a real assessment.',
-    summary: 'This report was generated without a language model, from simple word counts. Configure LLM_API_KEY in .env to get question-by-question scoring, STAR analysis and JD coverage.',
-    competencies: s.plan.questions.map((q) => ({ name: q.competency, score: 3, evidence: 'Not assessed offline.' })),
+    summary: 'This report was generated without a language model, from simple word counts. Configure LLM_API_KEY in .env to get question-by-question scoring, sample answers, tone, sentiment and JD coverage.',
+    assessment: ASSESSMENT.map((a, i) => ({ key: a.key, score: Math.max(0, base - i * 3), reason: 'Offline estimate from answer length.' })),
+    communication: { tone: 'neutral', clarity: 3, structure: 3, conciseness: 3, confidence: 3, notes: `About ${coach?.wpm || '?'} words per minute.` },
+    sentiment: { overall: 'positive', engagement: answers.length > 1 ? 'high' : 'medium', details: 'Offline estimate: you kept answering throughout.' },
+    key_insights: ['Offline sample: longer answers scored higher here', 'Connect a language model for patterns across your answers'],
     questions: s.plan.questions.map((q, i) => ({
       id: q.id,
       answered: Boolean(answers[i]),
@@ -141,8 +148,10 @@ export function mockReport(s, transcriptTurns, coach) {
       strengths: ['Answered in your own words'],
       gaps: ['Add a measurable result'],
       better_answer_hint: 'Close with the outcome in numbers and what you learned.',
+      ideal_answer: `In my last role I owned [the area this question is about]. The situation was [one line of context]. My task was [what you were responsible for]. I [two or three things you did yourself]. As a result, [your number] improved, and I learned [one lesson] that I would bring to this ${s.role} role.`,
+      tone: answers[i] ? 'neutral' : null,
+      tone_note: answers[i] ? 'Offline estimate.' : '',
     })),
-    communication: { clarity: 3, structure: 3, conciseness: 3, confidence: 3, notes: `About ${coach?.wpm || '?'} words per minute.` },
     jd_coverage: s.jdPoints.map((p, i) => ({ jd_point_id: p.id, status: i < 2 ? 'partial' : 'missing', note: 'Offline estimate.' })),
     top_strengths: ['Completed the interview', 'Stayed on topic', 'Gave examples'],
     top_improvements: ['Quantify outcomes', 'Use STAR structure', 'Shorter openings'],

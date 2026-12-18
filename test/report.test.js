@@ -9,13 +9,15 @@ const sample = {
     hire_signal: 'lean no',
     headline: 'Real program instincts, but answers were brief.',
     summary: 'Sam gave a concise account of the migration “with no rollback” — but left most points open.',
-    competencies: [{ name: 'Program ownership', score: 3, evidence: 'Ran the go/no-go meeting.' }],
-    communication: { clarity: 4, structure: 2, conciseness: 4, confidence: 3, notes: 'Short answers.' },
+    assessment: [{ key: 'relevance', name: 'Relevance to the role', score: 62, reason: 'Ran the go/no-go meeting.' }],
+    communication: { tone: 'hesitant', clarity: 4, structure: 2, conciseness: 4, confidence: 3, notes: 'Short answers.' },
+    sentiment: { overall: 'positive', engagement: 'medium', details: 'Stayed engaged throughout.' },
+    key_insights: ['Your best answers named the team size'],
     top_strengths: ['Concrete mechanisms', 'Clear outcome', 'Early escalation', 'A fourth one'],
     top_improvements: ['State your role'],
     practice_next: ['Prepare a stakeholder story'],
     questions: [
-      { id: 'Q1', answered: true, score: 3, star: { situation: true, action: true }, strengths: [], gaps: [], answer_summary: 'Aligned five teams.', better_answer_hint: 'Add scale.' },
+      { id: 'Q1', answered: true, score: 3, star: { situation: true, action: true }, strengths: [], gaps: [], answer_summary: 'Aligned five teams.', better_answer_hint: 'Add scale.', ideal_answer: 'At Acme I led the migration across five teams.', tone: 'confident' },
       { id: 'Q2', answered: false, score: 1, star: {}, strengths: [], gaps: [], answer_summary: '', better_answer_hint: '' },
     ],
     jd_coverage: [{ jd_point_id: 'JD1', status: 'covered', note: 'Yes' }],
@@ -80,11 +82,14 @@ test('the PDF carries the demo watermark, the site and the date on every page', 
   assert.match(raw, /2026/);
   assert.match(raw, /Score 58\/100/);
   assert.ok(!raw.includes('A fourth one'), 'lists are cut to the top three');
+  for (const part of ['ASSESSMENT SCORES', 'Relevance to the role: 62/100', 'TONE AND COMMUNICATION', 'Overall tone: hesitant', 'SENTIMENT', 'KEY INSIGHTS', 'Ideal answer: At Acme', 'Tone confident']) {
+    assert.ok(raw.includes(part), `the PDF shows ${part}`);
+  }
 });
 
 test('a long report spills onto more pages, each with the footer', async () => {
   const long = structuredClone(sample);
-  long.report.competencies = Array.from({ length: 40 }, (_, i) => ({ name: `Skill ${i}`, score: 3, evidence: 'Evidence '.repeat(15) }));
+  long.report.assessment = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, name: `Skill ${i}`, score: 60, reason: 'Evidence '.repeat(15) }));
   const doc = await buildReportPdf(long, { site: 'https://x.test', now: new Date() });
   const pages = doc.getNumberOfPages();
   assert.ok(pages > 1);

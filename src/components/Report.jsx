@@ -36,6 +36,7 @@ function More({ text, lines = 2, className = '' }) {
 
 function QuestionCard({ q, plan, jd, rs, followups }) {
   const [open, setOpen] = useState(false);
+  const [ideal, setIdeal] = useState(false);
   const used = followups[q.id] || 0;
   return (
     <article className={`qcard ${q.answered ? '' : 'unanswered'}`}>
@@ -58,12 +59,30 @@ function QuestionCard({ q, plan, jd, rs, followups }) {
         <span className="lookfor">
           <Knots used={used} /> {used} of 2 follow-ups
         </span>
+        {q.tone && (
+          <span className="tone-tag" title={q.tone_note || undefined}>
+            Tone: {q.tone}
+          </span>
+        )}
       </div>
       {q.better_answer_hint && (
         <div className="hint">
           <b>To make it a 5</b>
           <More text={q.better_answer_hint} lines={2} />
         </div>
+      )}
+      {q.ideal_answer && (
+        <>
+          <button type="button" className="more-btn" onClick={() => setIdeal((o) => !o)} aria-expanded={ideal}>
+            {ideal ? 'Hide the ideal answer' : 'See an ideal answer'}
+          </button>
+          {ideal && (
+            <blockquote className="ideal">
+              <b>Ideal answer</b>
+              {q.ideal_answer}
+            </blockquote>
+          )}
+        </>
       )}
       <button type="button" className="more-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? 'Hide details' : 'Why this question, strengths and gaps'}
@@ -110,6 +129,9 @@ export default function Report({ data, onRestart, owner }) {
   const qPlan = (id) => plan.questions.find((q) => q.id === id);
   const fuTotal = Object.values(followups).reduce((a, b) => a + b, 0);
   const calls = callFigures({ mode, stats, latencies });
+  // Reports saved in the browser before these sections existed have none of them.
+  const assessment = r.assessment || [];
+  const insights = r.key_insights || [];
 
   const downloadPdf = async () => {
     setPdfState('busy');
@@ -171,27 +193,32 @@ export default function Report({ data, onRestart, owner }) {
 
       <div className="cols3">
         <section>
-          <h2 className="tab-head">Competencies</h2>
-          <table className="ledger compact">
-            <tbody>
-              {r.competencies.map((c) => (
-                <tr key={c.name}>
-                  <td>
-                    {c.name}
-                    <span className="clamp clamp-1 note" title={c.evidence}>
-                      {c.evidence}
-                    </span>
-                  </td>
-                  <td className="v">
-                    <Ticks n={c.score} label={c.name} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <h2 className="tab-head">Assessment scores</h2>
+          <ul className="ascores">
+            {assessment.map((a) => (
+              <li key={a.key}>
+                <span className="ascore-name">{a.name}</span>
+                <span className="ascore-v tnum">{a.score === null ? '–' : a.score}</span>
+                <span className="ascore-bar" aria-hidden="true">
+                  <i style={{ width: `${a.score ?? 0}%` }} />
+                </span>
+                {a.reason && (
+                  <span className="clamp clamp-2 note" title={a.reason}>
+                    {a.reason}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="note">Your overall score is the average of these six, out of 100.</p>
         </section>
         <section>
-          <h2 className="tab-head">Communication</h2>
+          <h2 className="tab-head">Tone and communication</h2>
+          {r.communication.tone && (
+            <p className="tone-line">
+              Overall tone <b>{r.communication.tone}</b>
+            </p>
+          )}
           <dl className="comm">
             {['clarity', 'structure', 'conciseness', 'confidence'].map((k) => (
               <div key={k}>
@@ -217,29 +244,26 @@ export default function Report({ data, onRestart, owner }) {
           <More className="note" text={r.communication.notes} lines={2} />
         </section>
         <section>
-          <h2 className="tab-head">Strengths and gaps</h2>
-          <ul className="list-plus">
-            {r.top_strengths.slice(0, TOP).map((s) => (
-              <li key={s} className="clamp clamp-2">
-                {s}
-              </li>
-            ))}
-          </ul>
-          <ul className="list-minus">
-            {r.top_improvements.slice(0, TOP).map((s) => (
-              <li key={s} className="clamp clamp-2">
-                {s}
-              </li>
-            ))}
-          </ul>
-          <h3>Practise next</h3>
-          <ul className="list-next">
-            {r.practice_next.slice(0, TOP).map((s) => (
-              <li key={s} className="clamp clamp-2">
-                {s}
-              </li>
-            ))}
-          </ul>
+          {r.sentiment && (
+            <>
+              <h2 className="tab-head">Sentiment</h2>
+              <p className={`sentiment ${r.sentiment.overall}`}>
+                <b>{r.sentiment.overall}</b>
+                <span>engagement {r.sentiment.engagement}</span>
+              </p>
+              <More className="note" text={r.sentiment.details} lines={2} />
+            </>
+          )}
+          {insights.length > 0 && (
+            <>
+              <h2 className="tab-head insights-head">Key insights</h2>
+              <ul className="list-next">
+                {insights.slice(0, 5).map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       </div>
 
@@ -249,6 +273,39 @@ export default function Report({ data, onRestart, owner }) {
           const p = qPlan(q.id);
           return p ? <QuestionCard key={q.id} q={q} plan={p} jd={jd} rs={rs} followups={followups} /> : null;
         })}
+      </div>
+
+      <div className="cols3">
+        <section>
+          <h2 className="tab-head">Strengths</h2>
+          <ul className="list-plus">
+            {r.top_strengths.slice(0, TOP).map((s) => (
+              <li key={s} className="clamp clamp-2">
+                {s}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h2 className="tab-head">Gaps</h2>
+          <ul className="list-minus">
+            {r.top_improvements.slice(0, TOP).map((s) => (
+              <li key={s} className="clamp clamp-2">
+                {s}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h2 className="tab-head">Practise next</h2>
+          <ul className="list-next">
+            {r.practice_next.slice(0, TOP).map((s) => (
+              <li key={s} className="clamp clamp-2">
+                {s}
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
       <div className="cols2">

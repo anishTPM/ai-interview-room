@@ -1,5 +1,6 @@
 // All prompts in one place. The interviewer prompt is written for speech: short turns, no markdown.
 import { QUESTION_TYPES } from './questionPlan.js';
+import { ASSESSMENT } from './report.js';
 
 const clip = (s, n) => (s || '').slice(0, n);
 
@@ -19,21 +20,30 @@ export const jdPointsMessages = ({ role, company, jd }) => [
  * (see questionPlan.js), so the same résumé and job give a different interview each time.
  * @param {any} s the session
  * @param {number} poolSize how many questions to write
- * @param {string} seed a random word, so the model's own choices vary between runs too
+ * @param {{ opening: string, slots: Array<{ jd: string | null, angle: string }> }} brief drawn at random by the server
+ * @param {string[]} [avoid] questions already asked for this résumé and job
  */
-export const planMessages = (s, poolSize, seed) => [
+export const planMessages = (s, poolSize, brief, avoid = []) => [
   {
     role: 'system',
     content: `You are a senior hiring manager preparing a short spoken interview for the role "${s.role}"${s.company ? ` at ${s.company}` : ''}.
 Write ${poolSize} candidate questions. The interview will use ${s.numQuestions} of them: always Q1, plus others picked at random, so every question must work on its own and in any order.
 Question type requested by the candidate: ${QUESTION_TYPES[s.questionType].guide}. Every question must fit this type.
-Q1 MUST be about the candidate's MOST RECENT role or project (the latest one in the resume): what they did there, in this question type. Name the role or company in the question.
-Every question must be for THIS role, and must be traceable to one JD point, and where it makes sense, to one concrete line of the candidate's resume. Favour recent experience over old jobs.
-Variety: use as many DIFFERENT JD points and resume facts as you can, no two questions on the same thing. Avoid the most predictable generic questions; find the specific, interesting angle in this resume. Variety key for this run: ${seed}.
+Q1 MUST be about the candidate's current or most recent ORGANISATION as a whole (the latest employer in the resume), from this angle: ${brief.opening}. Name the organisation. Do NOT build Q1 on one bullet point, project or achievement from the resume: it is a broad, easy opener about their time there. Q1's resume_point_id is null.
+Q2 onwards, one per line below, in this order: use that JD point and that angle, and pick the resume fact that fits it best (any job, recent ones first, never the same fact twice):
+${brief.slots.map((b, i) => `Q${i + 2}: ${b.jd || 'any JD point'}, angle: ${b.angle}`).join('\n')}
+Every question must be for THIS role, and must be traceable to its JD point, and where it makes sense, to one concrete line of the candidate's resume.
+Variety: no two questions on the same thing. Avoid the most predictable generic questions; find the specific, interesting angle in this resume.${
+      avoid.length
+        ? `
+These questions were asked in earlier practice interviews on this resume and job. Do NOT repeat them or ask them in other words:
+${avoid.map((q) => `- ${q}`).join('\n')}`
+        : ''
+    }
 This is a short practice demo, so keep every question EASY and friendly. Each one must be comfortably answerable in 30 to 60 seconds of speaking.
 Avoid: system design, coding, brain-teasers, numbers to calculate, hypotheticals with many moving parts, or anything that needs a long story.
 Questions are spoken aloud: one question per item, plain everyday words, under 25 words, never multi-part.
-The reading_remark is said right before Q1, so it must mention a DIFFERENT resume fact than Q1 does (never say the same fact twice in a row).
+The reading_remark is said right before Q1: one specific resume fact, NOT about the organisation Q1 asks about, and not the first bullet of the resume.
 resume_highlights: 6 to 10 items, the concrete facts an interviewer would circle.
 Return plain JSON only: no comments, no trailing commas, no text before or after it.
 
@@ -170,14 +180,23 @@ Interviewer just said:
 export const reportMessages = (s, transcript, coach) => [
   {
     role: 'system',
-    content: `You are an experienced, fair interview coach. Assess the candidate's mock interview for "${s.role}" against the JD and the question plan. Be specific: quote or paraphrase what they said. Be honest but encouraging. Score only what was actually said; if a question was never answered, mark it as not answered.
-Return JSON only:
+    content: `You are an experienced, fair interview coach. Assess the candidate's mock interview for "${s.role}" against the JD and the question plan, and write feedback the candidate can act on. Be specific: quote or paraphrase what they said. Be honest but encouraging, and speak to the candidate as "you".
+Score only what was actually said in the transcript. A resume claim the candidate did not talk about is not evidence. A question never answered is "answered": false, score 1, and counts as not shown, not as failed.
+
+Per-question score (1-5): 1 no answer or off topic; 2 minimal, vague; 3 answers the question but lacks specifics, own actions or structure; 4 solid: specific, structured, own actions, a result; 5 crisp, specific, well structured, a measurable result, clearly tied to this job.
+Assessment scores (0-100 each), only from what was said: ${ASSESSMENT.map((a) => `${a.key} = ${a.name} (${a.guide})`).join('; ')}. Bands: 0-39 not shown, 40-59 developing, 60-74 solid, 75-89 strong, 90-100 exceptional.
+ideal_answer: what a strong answer to that question would sound like, spoken in the first person, 80 to 130 words, STAR order for stories. Use only facts from the candidate's resume and what they said; never invent employers, numbers or results: where a number is needed, write a placeholder like [your number]. Write it for every question, answered or not.
+Tone, per answered question: confident, enthusiastic, neutral, hesitant or uncertain, judged from the words (hedging such as "I think maybe", fillers, very short or rambling answers, enthusiasm), with a short note.
+Sentiment: the candidate's overall attitude and engagement across the interview (positive, neutral or negative; engagement high, medium or low), with a sentence of evidence.
+key_insights: 3 to 5 patterns across the whole interview that are not just a strength or a gap restated, e.g. "Your strongest answers came when you named the team size".
+Return plain JSON only, no comments, no text before or after it:
 {
- "overall_score": <0-100>,
- "hire_signal": "strong yes|yes|lean yes|lean no|no",
  "headline": "<one sentence verdict>",
- "summary": "<3-4 sentences>",
- "competencies": [{"name":"<competency>","score":<1-5>,"evidence":"<short>"}],
+ "summary": "<3-5 sentences: how the interview went, the main strength, the main thing to fix>",
+ "assessment": [${ASSESSMENT.map((a) => `{"key":"${a.key}","score":<0-100>,"reason":"<one sentence of evidence>"}`).join(',')}],
+ "communication": {"tone":"confident|neutral|hesitant","clarity":<1-5>,"structure":<1-5>,"conciseness":<1-5>,"confidence":<1-5>,"notes":"<1-2 sentences on delivery, using the speaking metrics>"},
+ "sentiment": {"overall":"positive|neutral|negative","engagement":"high|medium|low","details":"<one sentence>"},
+ "key_insights": ["...","...","..."],
  "questions": [{
    "id":"Q<n>",
    "answered": true|false,
@@ -186,9 +205,11 @@ Return JSON only:
    "star": {"situation":true|false,"task":true|false,"action":true|false,"result":true|false},
    "strengths":["..."],
    "gaps":["..."],
-   "better_answer_hint":"<how to make it a 5, concrete, 1-2 sentences>"
+   "better_answer_hint":"<how to make it a 5, concrete, 1-2 sentences>",
+   "ideal_answer":"<80-130 words, first person>",
+   "tone":"confident|enthusiastic|neutral|hesitant|uncertain",
+   "tone_note":"<short>"
  }],
- "communication": {"clarity":<1-5>,"structure":<1-5>,"conciseness":<1-5>,"confidence":<1-5>,"notes":"<short>"},
  "jd_coverage": [{"jd_point_id":"JD<n>","status":"strong|partial|missing","note":"<short>"}],
  "top_strengths": ["...","...","..."],
  "top_improvements": ["...","...","..."],
