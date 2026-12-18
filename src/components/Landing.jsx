@@ -271,7 +271,10 @@ export default function Landing({ cfg, onReady }) {
         </a>
         {step === 'code' && (
           <>
-            <h1 className="display hero-title">Practice job interviews with AI.</h1>
+            <h1 className="display hero-title">
+              <span className="hero-line">Practice the exact interview…</span>
+              <span className="hero-line">…you are walking into</span>
+            </h1>
             <p className="italic hero-sub">Paste a job post, share your résumé, and talk to a live AI interviewer. Get a scored report when you finish.</p>
 
             <form className="checkin" onSubmit={checkCode}>
