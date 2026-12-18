@@ -12,10 +12,13 @@ const PAGE = { w: 210, h: 297, margin: 16 }; // A4, millimetres
 /**
  * @typedef {object} ReportData the report page's data
  * @property {{ overall_score: number, hire_signal: string, headline: string, summary: string,
- *   competencies: Array<{ name: string, score: number, evidence?: string }>,
- *   communication: { clarity: number, structure: number, conciseness: number, confidence: number, notes?: string },
+ *   assessment?: Array<{ key: string, name: string, score: number | null, reason?: string }>,
+ *   communication: { tone?: string, clarity: number, structure: number, conciseness: number, confidence: number, notes?: string },
+ *   sentiment?: { overall: string, engagement: string, details?: string },
+ *   key_insights?: string[],
  *   top_strengths: string[], top_improvements: string[], practice_next: string[],
- *   questions: Array<{ id: string, answered: boolean, score: number, star?: Record<string, boolean>, answer_summary?: string, better_answer_hint?: string }>,
+ *   questions: Array<{ id: string, answered: boolean, score: number, star?: Record<string, boolean>, answer_summary?: string,
+ *     better_answer_hint?: string, ideal_answer?: string, tone?: string | null }>,
  *   jd_coverage: Array<{ jd_point_id: string, status: string, note?: string }> }} report
  * @property {{ questions: Array<{ id: string, question: string, competency: string }> }} plan
  * @property {Array<{ id: string, text: string }>} jdPoints
@@ -171,20 +174,35 @@ export async function buildReportPdf(data, { site, now }) {
   w.para(`Score ${r.overall_score}/100   ·   Hiring signal: ${r.hire_signal}`, { size: 12, bold: true, color: RED, gap: 1.2 });
   const role = `${session.role}${session.company ? `, ${session.company}` : ''}`;
   w.para(`${role}  ·  ${Math.max(1, Math.round(durationMs / 60000))} min  ·  ${plan.questions.length} questions  ·  ${fuTotal} follow-ups  ·  ${session.candidateName}, interviewed by ${session.interviewerName}`, { size: 8.5, color: GREY, gap: 2.5 });
+  w.heading('Summary');
   w.para(shorten(r.headline, 200), { size: 11.5, bold: true, gap: 1.4 });
-  w.para(shorten(r.summary, 520));
+  w.para(shorten(r.summary, 700));
 
-  // Competencies and communication
-  w.heading('Competencies');
-  r.competencies.forEach((c) => {
-    w.para(`${c.name}: ${c.score}/5`, { bold: true, gap: 0.3 });
-    if (c.evidence) w.para(shorten(c.evidence, 150), { size: 8.5, color: GREY, indent: 3, gap: 1 });
+  // Assessment scores
+  w.heading('Assessment scores');
+  (r.assessment || []).forEach((a) => {
+    w.para(`${a.name}: ${a.score === null ? 'not assessed' : `${a.score}/100`}`, { bold: true, gap: 0.3 });
+    if (a.reason) w.para(shorten(a.reason, 200), { size: 8.5, color: GREY, indent: 3, gap: 1 });
   });
-  w.heading('Communication');
+
+  // Tone and communication
+  w.heading('Tone and communication');
   const comm = ['clarity', 'structure', 'conciseness', 'confidence'].map((k) => `${k[0].toUpperCase()}${k.slice(1)} ${r.communication[k]}/5`);
   const pace = [coach.wpm ? `Pace ${coach.wpm} wpm` : null, `You talking ${Math.round(coach.talkRatio * 100)}%`, `Fillers ${coach.fillerPer100} per 100 words`].filter(Boolean);
+  if (r.communication.tone) w.para(`Overall tone: ${r.communication.tone}`, { bold: true, gap: 0.6 });
   w.para([...comm, ...pace].join('   ·   '), { gap: 1 });
   if (r.communication.notes) w.para(shorten(r.communication.notes, 260), { size: 8.5, color: GREY });
+
+  // Sentiment and key insights
+  if (r.sentiment) {
+    w.heading('Sentiment');
+    w.para(`${r.sentiment.overall}, engagement ${r.sentiment.engagement}`, { bold: true, gap: 0.6 });
+    if (r.sentiment.details) w.para(shorten(r.sentiment.details, 260), { size: 9 });
+  }
+  if (r.key_insights?.length) {
+    w.heading('Key insights');
+    r.key_insights.slice(0, 5).forEach((item) => w.para(`* ${shorten(item, 200)}`, { indent: 2, gap: 0.8 }));
+  }
 
   // Strengths, gaps, next steps
   w.heading('Strengths');
@@ -201,10 +219,13 @@ export async function buildReportPdf(data, { site, now }) {
     if (!p) return;
     const star = ['situation', 'task', 'action', 'result'].map((k) => (q.star?.[k] ? k[0].toUpperCase() : '-')).join(' ');
     w.room(22);
-    w.para(`${q.id}  ·  ${p.competency}  ·  ${q.score}/5  ·  STAR ${star}  ·  ${followups[q.id] || 0} of 2 follow-ups`, { size: 8.5, bold: true, color: RED, gap: 0.6 });
+    const tone = q.tone ? `  ·  Tone ${q.tone}` : '';
+    w.para(`${q.id}  ·  ${p.competency}  ·  ${q.score}/5  ·  STAR ${star}${tone}  ·  ${followups[q.id] || 0} of 2 follow-ups`, { size: 8.5, bold: true, color: RED, gap: 0.6 });
     w.para(shorten(p.question, 220), { bold: true, gap: 0.8 });
     w.para(`Answer: ${q.answered ? shorten(q.answer_summary, 300) : 'Not answered in the time available.'}`, { size: 9, gap: 0.8 });
-    if (q.better_answer_hint) w.para(`To make it a 5: ${shorten(q.better_answer_hint, 240)}`, { size: 9, color: GREY, gap: 2.4 });
+    if (q.better_answer_hint) w.para(`To make it a 5: ${shorten(q.better_answer_hint, 240)}`, { size: 9, color: GREY, gap: 0.8 });
+    if (q.ideal_answer) w.para(`Ideal answer: ${shorten(q.ideal_answer, 900)}`, { size: 9, indent: 3, gap: 2.4 });
+    else w.y += 1.6;
   });
 
   // Job description coverage

@@ -519,6 +519,24 @@ h3 { font-size: 0.85rem; margin: 0 0 0.75rem; }
 .comm dd, .call-figures dd { margin: 0; font-variant-numeric: tabular-nums; }
 .cols3 .list-plus, .cols3 .list-minus, .cols3 .list-next { gap: 0.4rem; margin-bottom: 0.9rem; font-size: 0.93rem; }
 .cols3 h3 { font-size: 1rem; margin: 0.4rem 0 0.5rem; }
+.ascores { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+.ascores li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.8rem; align-items: baseline; }
+.ascore-name { font-size: 0.93rem; }
+.ascore-v { font-family: var(--label); font-size: 0.95rem; color: var(--ribbon); }
+.ascore-bar { grid-column: 1 / -1; height: 4px; background: var(--paper-2); border-bottom: 1px solid var(--rule-soft); }
+.ascore-bar i { display: block; height: 100%; background: var(--ribbon); }
+.ascores .note { grid-column: 1 / -1; margin: 0; }
+.tone-line { margin: 0 0 0.6rem; font-size: 0.93rem; }
+.tone-line b, .sentiment b { font-family: var(--label); font-weight: 600; text-transform: capitalize; color: var(--ribbon); margin-left: 0.3rem; }
+.sentiment { display: flex; align-items: baseline; gap: 0.8rem; margin: 0 0 0.3rem; font-size: 0.93rem; }
+.sentiment b { margin-left: 0; font-size: 1.05rem; }
+.sentiment.positive b { color: var(--ok); }
+.sentiment.negative b { color: var(--ribbon-deep); }
+.sentiment span { color: var(--taupe); }
+.insights-head { margin-top: 1.6rem; }
+.tone-tag { font-family: var(--label); font-size: 0.78rem; letter-spacing: 0.04em; color: var(--taupe); text-transform: capitalize; }
+.ideal { margin: 0.6rem 0 0.4rem; padding: 0.8rem 1rem; border-left: 3px solid var(--ribbon); background: var(--paper-3); font-size: 0.93rem; line-height: 1.55; }
+.ideal b { display: block; font-family: var(--label); font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; font-size: 0.72rem; color: var(--ribbon); margin-bottom: 0.3rem; }
 .qgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0.6rem 0 2.2rem; }
 .qcard { border: 1px solid var(--rule); padding: 1rem 1.1rem; display: grid; gap: 0.55rem; align-content: start; background: rgba(244, 238, 223, 0.5); }
 .qcard-head { display: flex; align-items: center; gap: 0.8rem; }

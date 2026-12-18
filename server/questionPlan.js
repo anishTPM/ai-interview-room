@@ -60,24 +60,140 @@ export function questionType(value) {
 }
 
 /**
+ * Angles for the first question. It is about the candidate's current or latest organisation as a whole,
+ * never one résumé bullet, and the angle is drawn at random so the opening differs every time.
+ */
+export const OPENING_ANGLES = [
+  'their role and scope there: what their team owns and what they are responsible for',
+  'why they joined that organisation and how their role has grown since',
+  'what a typical week looks like for them there',
+  'the work there they are proudest of overall',
+  'the people and teams they work with most there, and how',
+  'the biggest change they have seen or driven since joining',
+  'what the organisation does and where their work fits into it',
+  'what they have learned most in their time there',
+];
+
+/** Angles for the other questions; each slot gets a different one, drawn at random. */
+export const QUESTION_ANGLES = [
+  'a decision they had to make with incomplete information',
+  'a setback or mistake and what they learned',
+  'a disagreement and how it was resolved',
+  'influencing people they had no authority over',
+  'a result they can measure',
+  'how they decide what comes first',
+  'a process or way of working they improved',
+  'a tight deadline',
+  'explaining something complex to a non-expert',
+  'a risk they spotted early',
+  'feedback they received and what they changed',
+  'a tool or method they chose, and why',
+  'helping a teammate or team succeed',
+  'a moment they had to say no',
+  'starting something from scratch',
+  'what they would do in their first weeks in this role',
+];
+
+/**
+ * Fisher-Yates shuffle into a new array.
+ * @template T
+ * @param {T[]} list
+ * @param {() => number} random
+ * @returns {T[]}
+ */
+function shuffle(list, random) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
+ * What this run of the planner must aim for, drawn at random on the server, so the model cannot fall back on
+ * the same questions for the same résumé and job: an opening angle, and one requirement plus angle per other slot.
+ * @param {Array<{ id: string }>} jdPoints
+ * @param {number} slots how many questions after Q1
+ * @param {() => number} [random]
+ * @returns {{ opening: string, slots: Array<{ jd: string | null, angle: string }> }}
+ */
+export function planBrief(jdPoints, slots, random = Math.random) {
+  const opening = OPENING_ANGLES[Math.floor(random() * OPENING_ANGLES.length)];
+  const angles = shuffle(QUESTION_ANGLES, random);
+  let jds = shuffle(jdPoints.map((p) => p.id), random);
+  const out = [];
+  for (let i = 0; i < Math.max(0, slots); i++) {
+    if (jds.length === 0) jds = shuffle(jdPoints.map((p) => p.id), random);
+    out.push({ jd: jds.shift() ?? null, angle: angles[i % angles.length] });
+  }
+  return { opening, slots: out };
+}
+
+/** Lower-case words of four letters or more, for comparing questions. */
+const keyWords = (text) => new Set(String(text).toLowerCase().match(/[a-z]{4,}/g) || []);
+
+/**
+ * How alike two questions are, from 0 (no shared words) to 1 (same words).
+ * @param {string} a
+ * @param {string} b
+ */
+export function similarity(a, b) {
+  const x = keyWords(a);
+  const y = keyWords(b);
+  if (x.size === 0 || y.size === 0) return 0;
+  let shared = 0;
+  for (const w of x) if (y.has(w)) shared++;
+  return shared / (x.size + y.size - shared);
+}
+
+/** Questions at least this alike count as a repeat. */
+export const REPEAT_SIMILARITY = 0.5;
+
+/**
+ * Remembers, for a while, the questions already asked for one résumé and job, so the next interview avoids them.
+ * Kept in memory only, under a hash of the résumé and job; nothing is written to disk.
+ * @param {{ ttlMs?: number, max?: number, now?: () => number }} [opts]
+ */
+export function createQuestionMemory({ ttlMs = 24 * 60 * 60 * 1000, max = 40, now = Date.now } = {}) {
+  /** @type {Map<string, { at: number, questions: string[] }>} */
+  const seen = new Map();
+  const fresh = (key) => {
+    const e = seen.get(key);
+    if (e && now() - e.at > ttlMs) seen.delete(key);
+    return seen.get(key);
+  };
+  return {
+    /** @param {string} key */
+    recent: (key) => fresh(key)?.questions ?? [],
+    /** @param {string} key @param {string[]} questions */
+    remember(key, questions) {
+      const before = fresh(key)?.questions ?? [];
+      seen.set(key, { at: now(), questions: [...before, ...questions].slice(-max) });
+      if (seen.size > 500) seen.delete(seen.keys().next().value);
+    },
+  };
+}
+
+/**
  * Keep the first question (the most recent role), then pick the rest at random from the pool,
  * and number them Q1, Q2, ... in the order they will be asked.
  * @template {{ id: string }} Q
  * @param {Q[]} pool questions from the model, most recent role first
  * @param {number} count how many the interview has
  * @param {() => number} [random] for tests
+ * @param {string[]} [asked] questions already asked for this résumé and job
  * @returns {Q[]}
  */
-export function pickQuestions(pool, count, random = Math.random) {
+export function pickQuestions(pool, count, random = Math.random, asked = []) {
   if (!Array.isArray(pool) || pool.length === 0) throw new Error('The question plan came back empty. Try again.');
   if (!(count >= 1)) return [];
   const [first, ...rest] = pool;
-  const shuffled = [...rest];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return [first, ...shuffled.slice(0, count - 1)].map((q, i) => ({ ...q, id: `Q${i + 1}` }));
+  // Questions close to ones asked before for this résumé and job go to the back, used only if nothing else is left.
+  const isRepeat = (q) => asked.some((a) => similarity(/** @type {any} */ (q).question, a) >= REPEAT_SIMILARITY);
+  const shuffled = shuffle(rest, random);
+  const ordered = [...shuffled.filter((q) => !isRepeat(q)), ...shuffled.filter(isRepeat)];
+  return [first, ...ordered.slice(0, count - 1)].map((q, i) => ({ ...q, id: `Q${i + 1}` }));
 }
 
 /**
