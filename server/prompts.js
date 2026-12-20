@@ -1,6 +1,7 @@
 // All prompts in one place. The interviewer prompt is written for speech: short turns, no markdown.
 import { QUESTION_TYPES } from './questionPlan.js';
 import { ASSESSMENT } from './report.js';
+import { trialStateNote } from './trial.js';
 
 const clip = (s, n) => (s || '').slice(0, n);
 
@@ -133,6 +134,7 @@ How to run it (private, act on these silently, never say them):
  * The server re-sends the prompt with this note after every interviewer turn.
  */
 function stateNote(s) {
+  if (s.trial) return trialStateNote();
   if (s.wrapUp) {
     return 'CURRENT STATE: TIME IS ALMOST UP (under a minute left). Do not ask any new question or follow-up. In your next turn, give a one-sentence warm acknowledgement of their last answer, thank them for their time, and tell them their feedback report will appear in a moment. Keep it under 30 words.';
   }

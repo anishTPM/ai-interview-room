@@ -84,7 +84,9 @@ export default function App() {
     goTo('/');
   };
   const enterRoom = (s) => {
-    save({ room: s });
+    // The visitor's own Anam key is never saved in the browser: a refresh rejoins on the server without it.
+    const video = s.video?.mode === 'own' ? { mode: 'own', avatarId: s.video.avatarId, avatarName: s.video.avatarName } : s.video;
+    save({ room: { ...s, video } });
     setSession(s);
   };
   const showReport = (r) => {

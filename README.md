@@ -28,8 +28,10 @@ Built on **Agora Conversational AI Engine** (voice agent: speech recognition, LL
 - The clock starts when the visitor enters the room. With one minute left the interviewer is told to wrap up, at 20 seconds she says goodbye, and at zero the agent is stopped. The visitor sees the countdown the whole time.
 - At most `MAX_LIVE_SESSIONS` interviews run at once (default 2). Anyone else joins a waiting line, sees their place, and is let in automatically; their timer starts only when they're in.
 - **Admin page:** open `/admin` and enter `ADMIN_TOKEN` from `.env`. Issue codes (minutes, questions, max uses, expiry, optional custom code), switch them off or delete them, see who is in a room right now and stop a session.
-- **Several Anam accounts:** add keys on the admin page or as `ANAM_API_KEY_2`, `ANAM_API_KEY_3`… The server counts minutes per key each month and uses the first key with enough minutes for the whole interview, then falls back to voice-only.
-- **Visitors' own Anam key:** before starting, a visitor can paste their own Anam key and avatar ID. It is used for that one interview and never stored.
+- **Video trial on the demo's minutes:** with the site's Anam keys, the video interviewer is a 90-second trial with one question and no small talk. Set its avatar (and name) on the admin page. Keys can be added there or as `ANAM_API_KEY_2`, `ANAM_API_KEY_3`… The server counts minutes per key each month and uses the first key with enough left.
+- **Visitors' own Anam key:** for a full-length video interview, a visitor pastes their own Anam key, picks one of their avatars (its name becomes the interviewer's name), and the minutes come from their account. The key is used for that one interview and never stored.
+- **Interviewer previews:** the ready step shows the video avatar's picture, the illustrated interviewer and the speaking orb moving, and asks for the illustrated or voice interviewer's name.
+- **Code in the link:** `https://your-site/?code=T10-ABC-DEF` fills in the access code.
 - **Deploying:** Docker / Coolify steps are in [INSTALL.md](INSTALL.md); a plain Node + nginx + systemd setup is in [deploy/DEPLOY.md](deploy/DEPLOY.md). HTTPS is required for the microphone.
 
 ## The side panel (live)

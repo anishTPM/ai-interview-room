@@ -78,7 +78,7 @@ export function mockPlan(s, poolSize, random = Math.random, brief = undefined) {
   // Q1 is about the latest organisation as a whole, from the angle the server drew.
   const org = latest?.includes(' at ') ? latest.split(' at ').slice(1).join(' at ') : 'your current organisation';
   const angle = brief?.opening ?? OPENING_ANGLES[0];
-  const recent = `Thinking about ${org}, tell me about ${angle.replace(/\btheir\b/g, 'your').replace(/\bthey\b/g, 'you')}.`;
+  const recent = `Thinking about ${org}, tell me about ${angle.replace(/\btheir\b/g, 'your').replace(/\bthey\b/g, 'you').replace(/\bthem\b/g, 'you')}.`;
   const asked = [{ type: 'role-depth', q: recent }, ...pool].slice(0, poolSize);
   const questions = asked.map(({ type, q }, i) => ({
     id: `Q${i + 1}`,

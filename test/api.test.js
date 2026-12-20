@@ -234,3 +234,30 @@ test('practising again on the same résumé and job brings a question not asked 
   }
   assert.notEqual(askedQuestions[1], askedQuestions[0]);
 });
+
+test('the interviewer is named on the ready step; the trial and Anam lookups are set up safely', async () => {
+  const cfg = await call('GET', '/api/config');
+  assert.equal(cfg.body.trial.seconds, 90);
+  assert.equal(cfg.body.trial.avatar, null, 'no trial avatar without Anam keys');
+
+  // Its own client address, so the earlier tests' sessions do not count against the per-network limit.
+  const from = { 'X-Forwarded-For': '203.0.113.9' };
+  const made = await call('POST', '/api/session', { code, candidateName: 'Sam Test', role: 'Program Manager', jd: JD }, from);
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const s = made.body.id;
+  assert.equal((await call('POST', `/api/session/${s}/prepare`, { text: RESUME, questionType: 'mixed' }, from)).status, 200);
+  const join = await call('POST', `/api/session/${s}/join`, { interviewer: 'voice', interviewerName: 'Priya 123!' });
+  assert.equal(join.status, 200, JSON.stringify(join.body));
+  assert.equal(join.body.interviewerName, 'Priya', 'only letters and spaces are kept');
+  assert.match(join.body.openingLine, /I'm Priya/);
+  assert.equal(join.body.trial, false);
+  await call('POST', `/api/session/${s}/leave`);
+
+  const short = await call('POST', '/api/anam/avatars', { apiKey: 'short' });
+  assert.equal(short.status, 400);
+  assert.match(short.body.error, /full Anam API key/);
+
+  const noKeys = await call('POST', '/api/admin/trial-avatar', { avatarId: 'av-1111-aaaa' }, { 'x-admin-token': ADMIN, ...from }); // an earlier test locks this machine's address out of admin on purpose
+  assert.equal(noKeys.status, 400);
+  assert.match(noKeys.body.error, /Add an Anam key first/);
+});

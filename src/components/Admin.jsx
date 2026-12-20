@@ -26,6 +26,90 @@ function statusOf(c) {
   return ['', 'Active'];
 }
 
+/**
+ * The avatar the 90-second trial uses. Picked from the first Anam account's avatars, or typed in by ID.
+ * @param {{ current: { avatarId: string, name: string, imageUrl: string } | null, busy: boolean, act: (fn: () => Promise<any>) => void, api: ReturnType<typeof admin> }} props
+ */
+function TrialAvatar({ current, busy, act, api }) {
+  const [avatarId, setAvatarId] = useState('');
+  const [name, setName] = useState('');
+  const [list, setList] = useState(/** @type {Array<{ id: string, name: string, variant: string }> | null} */ (null));
+  const [err, setErr] = useState('');
+  const loadList = async () => {
+    setErr('');
+    try {
+      setList((await api.anamAvatars()).avatars);
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+  return (
+    <form
+      className="anam-add trial-avatar"
+      aria-label="Trial avatar"
+      onSubmit={(e) => {
+        e.preventDefault();
+        act(async () => {
+          await api.setTrialAvatar({ avatarId: avatarId.trim(), name: name.trim() });
+          setAvatarId('');
+          setName('');
+        });
+      }}
+    >
+      <h3>Trial avatar</h3>
+      <p className="note trial-now">
+        {current ? (
+          <>
+            {current.imageUrl && <img src={current.imageUrl} alt="" />}
+            Trials use <b>{current.name}</b> ({current.avatarId}).
+          </>
+        ) : (
+          'Trials use each account’s own avatar (the avatar ID saved with the key).'
+        )}
+      </p>
+      <label>
+        <span className="label">Avatar ID</span>
+        {list ? (
+          <select value={avatarId} onChange={(e) => setAvatarId(e.target.value)} required>
+            <option value="">Choose an avatar</option>
+            {list.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+                {a.variant ? `, ${a.variant}` : ''}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input value={avatarId} onChange={(e) => setAvatarId(e.target.value)} placeholder="From Anam Lab" required />
+        )}
+      </label>
+      <label>
+        <span className="label">Interviewer's name, optional</span>
+        <input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="The avatar's own name" />
+      </label>
+      <button className="btn-ribbon" disabled={busy}>
+        Save trial avatar
+      </button>
+      {!list && (
+        <button type="button" className="btn-text" onClick={loadList}>
+          List the first account's avatars
+        </button>
+      )}
+      {current && (
+        <button type="button" className="btn-text" disabled={busy} onClick={() => act(() => api.setTrialAvatar({ avatarId: '' }))}>
+          Use each account's own avatar
+        </button>
+      )}
+      {err && (
+        <p className="error" role="alert">
+          {err}
+        </p>
+      )}
+      <p className="note">The name and picture are looked up on Anam with the first account's key, and shown to visitors on the video card.</p>
+    </form>
+  );
+}
+
 export default function Admin() {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) || '');
   const [draft, setDraft] = useState('');
@@ -346,7 +430,8 @@ export default function Admin() {
                 </tbody>
               </table>
             )}
-            <p className="note">Interviews use the first account with enough minutes left, then the next. When none has enough, the interview runs voice-only.</p>
+            <p className="note">Video on these accounts is a 90-second, one-question trial. Each trial uses the first account with enough minutes left, then the next. Visitors who bring their own Anam key get a full interview on their own minutes.</p>
+            {data?.anamKeys?.length > 0 && <TrialAvatar current={data.trialAvatar} busy={busy} act={act} api={api} />}
             <form
               className="anam-add"
               aria-label="Add an Anam account"

@@ -158,3 +158,17 @@ export function countInterviewCompleted() {
   stats.completedInterviews += 1;
   write(STATS_FILE, stats);
 }
+
+// Site settings set on the admin page.
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
+let settings = read(SETTINGS_FILE, {});
+
+/** The avatar the 90-second video trial uses: { avatarId, name, imageUrl }, or null for each Anam key's own avatar. */
+export const getTrialAvatar = () => settings.trialAvatar || null;
+
+/** @param {{ avatarId: string, name: string, imageUrl?: string } | null} avatar */
+export function setTrialAvatar(avatar) {
+  settings = { ...settings, trialAvatar: avatar ? { avatarId: avatar.avatarId, name: avatar.name, imageUrl: avatar.imageUrl || '' } : null };
+  write(SETTINGS_FILE, settings);
+  return settings.trialAvatar;
+}

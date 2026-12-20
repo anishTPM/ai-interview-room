@@ -96,6 +96,9 @@ export function pickKey(minutes) {
   return allKeys().find((k) => secondsLeft(k) >= need) || null;
 }
 
+/** The first key, for looking up avatars on the admin page (never sent to a browser). */
+export const firstKey = () => allKeys()[0] || null;
+
 /** Add the seconds an interview actually used to its key. */
 export function recordUse(keyId, seconds) {
   const k = allKeys().find((x) => x.id === keyId);
