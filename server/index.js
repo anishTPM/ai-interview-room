@@ -14,6 +14,8 @@ import { normalizeReport } from './report.js';
 import { createQuestionMemory, openingLine, pickQuestions, planBrief, QUESTION_TYPES, questionType, questionTypeChoices } from './questionPlan.js';
 import * as store from './store.js';
 import * as anamKeys from './anamKeys.js';
+import { getAvatar, listAvatars, looksLikeAnamKey, looksLikeAvatarId } from './anamAvatars.js';
+import { TRIAL_SECONDS, trialClosingLine, trialOpeningLine, trialPlan } from './trial.js';
 import { createVisitorCounter, safePosthogSettings } from './visitorStats.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,15 +110,17 @@ function finishSession(s, reason) {
 function scheduleClock(s) {
   const left = s.endsAt - Date.now();
   const at = (ms, fn) => s.timers.push(setTimeout(fn, Math.max(0, left - ms)));
-  at(60000, () => {
+  // The 90-second video trial winds down later and closes with its own short line.
+  at(s.trial ? 30000 : 60000, () => {
     s.wrapUp = true;
     if (s.agentId && s.plan) agora.updatePrompt(s.agentId, P.interviewerPrompt(s)).catch(() => {});
   });
-  at(20000, () => {
+  at(s.trial ? 8000 : 20000, () => {
     if (s.agentId) {
-      agora
-        .speak(s.agentId, `We're just about out of time, so let's stop there. Thank you so much, ${s.candidateName.split(' ')[0]}, that was really good to hear. Your feedback report is coming up now.`, 'INTERRUPT')
-        .catch(() => {});
+      const goodbye = s.trial
+        ? trialClosingLine(s.candidateName)
+        : `We're just about out of time, so let's stop there. Thank you so much, ${s.candidateName.split(' ')[0]}, that was really good to hear. Your feedback report is coming up now.`;
+      agora.speak(s.agentId, goodbye, 'INTERRUPT').catch(() => {});
     }
   });
   at(0, () => {
@@ -178,13 +182,26 @@ function failureLimiter(max, windowMs) {
 const codeCheckLimit = limiter(20, 10 * 60 * 1000);
 const sessionLimit = limiter(8, 60 * 60 * 1000);
 const prepareLimit = limiter(12, 60 * 60 * 1000); // reading a résumé and planning costs an LLM call
+const avatarListLimit = limiter(20, 10 * 60 * 1000); // each lookup is a call to Anam with the visitor's key
 
 const publicCode = (c) => ({ code: c.code, label: c.label, minutes: c.minutes, questions: c.questions, modes: store.codeModes(c) });
 
 // ---------------- public API ----------------
 app.get('/api/config', (_req, res) => {
-  res.json({ ...capabilities(), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner, analytics: posthog.client, questionTypes: questionTypeChoices() });
+  const t = store.getTrialAvatar();
+  const trial = { seconds: TRIAL_SECONDS, avatar: capabilities().avatar && t ? { name: t.name, imageUrl: t.imageUrl } : null };
+  res.json({ ...capabilities(), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner, analytics: posthog.client, questionTypes: questionTypeChoices(), trial });
 });
+
+// The avatars a visitor's own Anam key can use, so they can pick their interviewer. The key is used for this
+// one request and never stored or logged.
+app.post(
+  '/api/anam/avatars',
+  avatarListLimit,
+  wrap(async (req, res) => {
+    res.json({ avatars: await listAvatars(String(req.body?.apiKey || '')) });
+  }),
+);
 
 // PostHog (optional): page analytics in the browser, and visitor counts for the home page.
 // visitors is null when the counts are not set up or PostHog has not answered yet.
@@ -261,7 +278,7 @@ app.post(
       const rtc = live
         ? { appId: config.agora.appId, channel: s.channel, uid: s.userUid, token: agora.rtcToken(s.channel, s.userUid), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid }
         : null;
-      return res.json({ ...rtc, live, rejoin: true, plan: s.plan || null, interviewer: s.interviewer, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
+      return res.json({ ...rtc, live, rejoin: true, plan: s.plan || null, interviewer: s.interviewer, interviewerName: s.interviewerName, trial: Boolean(s.trial), avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
     }
     const interviewer = interviewerType(req.body?.interviewer);
     if (!interviewer) return res.status(400).json({ error: 'Choose the video, illustrated or voice-only interviewer.' });
@@ -281,28 +298,49 @@ app.post(
     const qi = queue.findIndex((q) => q.id === s.id);
     if (qi !== -1) queue.splice(qi, 1);
 
+    const live = capabilities().mode === 'live';
+    // The interviewer's name is chosen on the ready step; a video interviewer is named after the avatar.
+    const name = cleanName(req.body?.interviewerName);
+    // Video comes two ways: a 90-second, one-question trial on the demo's own Anam minutes, or a full interview on
+    // the visitor's own Anam key. Their key is passed straight to Agora, never stored or logged, and none of the
+    // demo's minutes are counted. Illustrated and voice-only use no Anam minutes at all.
+    let avatar = null;
+    let trial = false;
+    let anamKeyId = null;
+    let avatarName = '';
+    if (interviewer === 'video' && live) {
+      const own = ownAnamKey(req.body?.video?.mode === 'own' ? req.body.video : req.body?.anam);
+      if (own === false) return res.status(400).json({ error: 'That Anam key or avatar does not look right. Check the key and pick an avatar again.' });
+      if (own) {
+        avatar = { apiKey: own.apiKey, avatarId: own.avatarId };
+        avatarName = own.name;
+      } else {
+        const key = capabilities().avatar ? anamKeys.pickKey(TRIAL_SECONDS / 60) : null;
+        if (!key) return res.status(409).json({ error: "The demo's video minutes are used up this month. Add your own Anam key, or choose the illustrated or voice-only interviewer." });
+        const t = store.getTrialAvatar();
+        avatar = { apiKey: key.apiKey, avatarId: t?.avatarId || key.avatarId };
+        avatarName = t?.name || '';
+        anamKeyId = key.id;
+        trial = true;
+      }
+    }
+
     s.interviewer = interviewer;
-    // The questions are ready, so the interviewer opens with a warm hello and the first question.
-    s.openingLine = openingLine(s, s.plan);
+    s.interviewerName = avatarName || name || s.interviewerName;
+    s.trial = trial;
+    s.anamKeyId = anamKeyId;
+    s.ownAnam = Boolean(avatar && !trial);
+    if (trial) s.plan = trialPlan(s.plan);
+    // The questions are ready, so the interviewer opens with a warm hello and the first question (the trial: her
+    // name, that it is a trial, and its one question).
+    s.openingLine = trial ? trialOpeningLine(s, s.plan) : openingLine(s, s.plan);
     s.stage = 'interview';
     s.currentQuestionId = s.plan.questions[0].id;
-    const live = capabilities().mode === 'live';
     let rtc = null;
     if (live) {
       s.userUid = 2000 + Math.floor(Math.random() * 7000);
       const greeting = s.openingLine;
-      // The video avatar runs only when the visitor chose it; illustrated and voice-only use no Anam minutes.
-      const wantsVideo = interviewer === 'video';
-      // A visitor may bring their own Anam key for this one interview. It is passed straight to Agora,
-      // never stored or logged, and none of the demo's own minutes are counted.
-      const own = wantsVideo ? ownAnamKey(req.body?.anam) : null;
-      if (own === false) return res.status(400).json({ error: 'That Anam key or avatar ID does not look right. Check both, or leave them empty to use the demo interviewer.' });
-      // Otherwise use the first demo account with enough minutes left for this whole interview; none left means no video.
-      const key = own || (wantsVideo && capabilities().avatar ? anamKeys.pickKey(s.minutes) : null);
-      s.anamKeyId = own ? null : key?.id || null;
-      s.ownAnam = Boolean(own);
-      if (wantsVideo && !key) console.log(`[anam] no video available for ${s.id.slice(0, 8)}, running without the avatar`);
-      s.agentId = await agora.startAgent({ channel: s.channel, userUid: s.userUid, systemPrompt: P.interviewerPrompt(s), greeting, avatar: key });
+      s.agentId = await agora.startAgent({ channel: s.channel, userUid: s.userUid, systemPrompt: P.interviewerPrompt(s), greeting, avatar });
       trackAgent(s.agentId);
       console.log(`[agent] started ${s.agentId} in ${s.channel}`);
       rtc = {
@@ -317,11 +355,11 @@ app.post(
     }
     s.joinedAt = Date.now();
     s.startedAt = s.joinedAt;
-    s.endsAt = s.joinedAt + s.minutes * 60000;
+    s.endsAt = s.joinedAt + (s.trial ? TRIAL_SECONDS * 1000 : s.minutes * 60000);
     scheduleClock(s);
     store.useCode(s.code);
     store.countInterviewStarted();
-    res.json({ ...rtc, live, interviewer, plan: s.plan, openingLine: s.openingLine, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
+    res.json({ ...rtc, live, interviewer, interviewerName: s.interviewerName, trial: s.trial, plan: s.plan, openingLine: s.openingLine, avatar: Boolean(s.anamKeyId || s.ownAnam), ownAnam: Boolean(s.ownAnam), endsAt: s.endsAt, serverNow: Date.now(), minutes: s.minutes });
   }),
 );
 
@@ -338,13 +376,22 @@ function interviewerType(value) {
   return INTERVIEWER_TYPES.includes(type) ? /** @type {'video' | 'illustrated' | 'voice'} */ (type) : null;
 }
 
-/** A visitor's own Anam key: null when not given, false when malformed, else { apiKey, avatarId }. */
+/** A visitor's own Anam key: null when not given, false when malformed, else { apiKey, avatarId, name }. */
 function ownAnamKey(given) {
   if (!given || (!given.apiKey && !given.avatarId)) return null;
   const apiKey = String(given.apiKey || '').trim();
   const avatarId = String(given.avatarId || '').trim();
-  if (apiKey.length < 16 || apiKey.length > 300 || !/^[\w-]{8,64}$/.test(avatarId)) return false;
-  return { apiKey, avatarId };
+  if (!looksLikeAnamKey(apiKey) || !looksLikeAvatarId(avatarId)) return false;
+  return { apiKey, avatarId, name: cleanName(given.avatarName) };
+}
+
+/** A name the interviewer can be called by: letters, spaces, dots, apostrophes and hyphens, up to 30 characters. */
+function cleanName(value) {
+  return String(value ?? '')
+    .replace(/[^\p{L}\p{M} .'-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 30);
 }
 
 async function readResume(file, text) {
@@ -507,8 +554,30 @@ app.get('/api/admin/overview', (_req, res) => {
     stage: s.stage,
     secondsLeft: Math.max(0, Math.round((s.endsAt - now) / 1000)),
   }));
-  res.json({ codes: store.listCodes().map((c) => ({ ...c, modes: store.codeModes(c) })), stats: store.getStats(), live: active.length, capacity: MAX_LIVE, active, anamKeys: anamKeys.keyReport() });
+  res.json({ codes: store.listCodes().map((c) => ({ ...c, modes: store.codeModes(c) })), stats: store.getStats(), live: active.length, capacity: MAX_LIVE, active, anamKeys: anamKeys.keyReport(), trialAvatar: store.getTrialAvatar() });
 });
+// The avatar the 90-second video trial uses, looked up with the first Anam key so its name and picture show.
+app.get(
+  '/api/admin/anam/avatars',
+  wrap(async (_req, res) => {
+    const key = anamKeys.firstKey();
+    if (!key) return res.status(400).json({ error: 'Add an Anam key first.' });
+    res.json({ avatars: await listAvatars(key.apiKey) });
+  }),
+);
+app.post(
+  '/api/admin/trial-avatar',
+  wrap(async (req, res) => {
+    const avatarId = String(req.body?.avatarId || '').trim();
+    if (!avatarId) return res.json({ ok: true, trialAvatar: store.setTrialAvatar(null) });
+    const key = anamKeys.firstKey();
+    if (!key) return res.status(400).json({ error: 'Add an Anam key first.' });
+    const found = await getAvatar(key.apiKey, avatarId);
+    const name = cleanName(req.body?.name) || cleanName(found.name) || 'Interviewer';
+    res.json({ ok: true, trialAvatar: store.setTrialAvatar({ avatarId: found.id, name, imageUrl: found.imageUrl }) });
+  }),
+);
+
 app.post('/api/admin/anam', (req, res) => {
   try {
     res.json({ ok: true, anamKeys: anamKeys.addKey(req.body || {}) });

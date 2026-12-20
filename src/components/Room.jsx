@@ -3,7 +3,7 @@ import { api } from '../lib/api.js';
 import { coachMetrics } from '../lib/coach.js';
 import { load, save } from '../lib/persist.js';
 import IllustratedInterviewer from './IllustratedInterviewer.jsx';
-import VoiceOrb from './VoiceOrb.jsx';
+import SpeakingOrb from './SpeakingOrb.jsx';
 import { useDeviceCheck } from '../lib/useDeviceCheck.js';
 import { AgoraStats, CoachPanel, Knots, QuestionRibbon, TranscriptPanel } from './Panels.jsx';
 import { Icon } from './Marks.jsx';
@@ -82,7 +82,9 @@ export default function Room({ cfg, session, onEnd, onExit }) {
   const interviewer = session.interviewer || 'video';
 
   const live = cfg.mode === 'live';
-  const totalSec = (session.minutes || 10) * 60;
+  const trial = session.video?.mode === 'trial';
+  const totalSec = trial ? session.trialSeconds || 90 : (session.minutes || 10) * 60;
+  const clockWords = trial ? `${totalSec}-second` : `${session.minutes}-minute`;
   const names = { user: session.candidateName.split(' ')[0] || 'You', agent: session.interviewerName };
 
   // ---------- transcript bookkeeping ----------
@@ -150,7 +152,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
     // When every room is busy the server puts this visitor in line; keep asking until it is their turn.
     while (!disposedRef.current) {
         try {
-          join = await api.join(session.id, { interviewer, anam: session.ownAnam });
+          join = await api.join(session.id, { interviewer, interviewerName: session.interviewerName, video: session.video });
           break;
         } catch (e) {
           if (e.busy) {
@@ -384,7 +386,9 @@ export default function Room({ cfg, session, onEnd, onExit }) {
               {avatarTrack ? (
                 <div ref={avatarRef} className="avatar-video" />
               ) : interviewer === 'voice' ? (
-                <VoiceOrb name={session.interviewerName} state={shownState} level={levels.agent} />
+                <div className="voice-stage">
+                  <SpeakingOrb name={session.interviewerName} state={shownState} level={levels.agent} userLevel={levels.user} size={260} />
+                </div>
               ) : (
                 <div className="illustrated">
                   <IllustratedInterviewer state={shownState} level={levels.agent} userLevel={levels.user} />
@@ -405,7 +409,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
                 <div className="overlay setup-overlay">
                   <div className="setup">
                     <h2 className="display">Get ready</h2>
-                    <p>Allow your microphone{interviewer === 'voice' ? '' : ' and camera'}, say something to see the bar move, then start. Your {session.minutes}-minute clock starts when you press Start.</p>
+                    <p>Allow your microphone{interviewer === 'voice' ? '' : ' and camera'}, say something to see the bar move, then start. Your {clockWords} clock starts when you press Start.</p>
                     <dl className="setup-checks">
                       <div>
                         <dt>Microphone</dt>
@@ -460,7 +464,7 @@ export default function Room({ cfg, session, onEnd, onExit }) {
                       You're number {queuePos} in line
                     </h2>
                     <p style={{ margin: '0 auto 0.6rem' }}>All interview rooms are in use. Keep this page open and your interview starts by itself when a room is free.</p>
-                    <p className="note" style={{ margin: '0 auto 1.4rem' }}>Your {session.minutes}-minute timer only starts when you're in.</p>
+                    <p className="note" style={{ margin: '0 auto 1.4rem' }}>Your {clockWords} timer only starts when you're in.</p>
                     <button className="btn-line" onClick={onExit}>
                       Leave the line
                     </button>

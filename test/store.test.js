@@ -82,3 +82,12 @@ test('each code allows chosen interviewer modes; long codes leave video off by d
   assert.throws(() => store.updateCode(c.code, { modes: [] }), { status: 400 });
   assert.deepEqual(store.codeModes({ code: 'OLD' }), ['video', 'illustrated', 'voice'], 'codes from before modes allow all three');
 });
+
+test('the trial avatar is saved to disk and can be cleared', () => {
+  assert.equal(store.getTrialAvatar(), null);
+  store.setTrialAvatar({ avatarId: 'av-1111-aaaa', name: 'Cara', imageUrl: 'https://cdn.anam.ai/cara.png' });
+  const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
+  assert.deepEqual(onDisk.trialAvatar, { avatarId: 'av-1111-aaaa', name: 'Cara', imageUrl: 'https://cdn.anam.ai/cara.png' });
+  store.setTrialAvatar(null);
+  assert.equal(store.getTrialAvatar(), null);
+});
