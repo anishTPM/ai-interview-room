@@ -291,13 +291,16 @@ export default function Landing({ cfg, onReady }) {
         <RoomStatus stats={stats} />
         <SiteVisitors visitors={stats?.visitors} />
 
-        {cfg.owner?.name && (
-          <p className="credit">
-            Designed and built by {cfg.owner.name}
-            {(cfg.owner.url || cfg.owner.linkedin) && <br />}
-            <OwnerLinks owner={cfg.owner} />
-          </p>
-        )}
+        <div className="credit">
+          {cfg.owner?.name && (
+            <p>
+              Designed and built by {cfg.owner.name}
+              {(cfg.owner.url || cfg.owner.linkedin) && <br />}
+              <OwnerLinks owner={cfg.owner} />
+            </p>
+          )}
+          {cfg.version && <p className="version tnum">Version {cfg.version}</p>}
+        </div>
       </aside>
 
       <main className="main">

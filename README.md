@@ -103,6 +103,10 @@ src/
 server/store.js            access codes and usage counters (JSON files in DATA_DIR)
 ```
 
+## Versions
+
+Releases follow [Semantic Versioning](https://semver.org) and are listed in [CHANGELOG.md](CHANGELOG.md). The version is set in `package.json`; the page's footer and `/api/config` show the one that is running.
+
 ## Notes and limits
 
 - The ConvoAI request shapes (`/join`, `/update`, `/speak`, `/leave`, avatar `vendor: "anam"`) follow Agora's AstroVani sample and have been run against live keys.

@@ -190,7 +190,7 @@ const publicCode = (c) => ({ code: c.code, label: c.label, minutes: c.minutes, q
 app.get('/api/config', (_req, res) => {
   const t = store.getTrialAvatar();
   const trial = { seconds: TRIAL_SECONDS, avatar: capabilities().avatar && t ? { name: t.name, imageUrl: t.imageUrl } : null };
-  res.json({ ...capabilities(), agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner, analytics: posthog.client, questionTypes: questionTypeChoices(), trial });
+  res.json({ ...capabilities(), version: config.version, agentUid: config.agora.agentUid, avatarUid: config.agora.avatarUid, owner: config.owner, analytics: posthog.client, questionTypes: questionTypeChoices(), trial });
 });
 
 // The avatars a visitor's own Anam key can use, so they can pick their interviewer. The key is used for this
