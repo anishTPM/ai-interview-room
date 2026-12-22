@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a fix raises the last number, a new feature the middle one, and a breaking change the first. The version is set in `package.json` and shown in the page's footer and in `/api/config`.
 
+## 1.1.0 (2026-12-22)
+
+- **Request code button:** beside the access code box, it opens a LinkedIn message to the site owner and copies a ready-written request to paste. Shown only when `OWNER_LINKEDIN` is set.
+
 ## 1.0.0 (2026-12-22)
 
 The first numbered release: everything on the live site so far.
