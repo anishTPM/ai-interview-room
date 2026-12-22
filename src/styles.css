@@ -153,7 +153,11 @@ h3 { font-size: 0.85rem; margin: 0 0 0.75rem; }
 .hero-title { font-size: clamp(2rem, 4.2vw, 4rem); text-wrap: balance; }
 .hero-line { display: block; }
 .hero-sub { font-size: 1.35rem; margin: 1.2rem 0 2.6rem; max-width: 34ch; }
-.checkin { display: flex; align-items: stretch; gap: 0; max-width: 560px; }
+.checkin-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.8rem; max-width: 760px; }
+.checkin { display: flex; align-items: stretch; gap: 0; flex: 1 1 400px; max-width: 560px; }
+.request-code { flex: none; justify-content: center; text-decoration: none; }
+.request-note { flex: 1 0 100%; margin: 0; font-size: 0.92rem; color: var(--ink-2); max-width: 560px; }
+.request-note:empty { margin-top: -0.8rem; } /* no gap, but still there for screen readers */
 .checkin input { font-family: var(--label); font-size: 1.3rem; letter-spacing: 0.22em; text-transform: uppercase; border-right: 0; border-radius: 2px 0 0 2px; padding: 0.85rem 1rem; }
 .checkin input::placeholder { letter-spacing: 0.1em; text-transform: none; }
 .checkin .btn-ribbon { border-radius: 0; flex: none; }
@@ -467,7 +471,8 @@ h3 { font-size: 0.85rem; margin: 0 0 0.75rem; }
   .ribbon-node.known:has(+ .inferred)::after, .ribbon-node.inferred::after { width: 1.5px; left: 7.5px; background: repeating-linear-gradient(180deg, var(--gap) 0 4px, transparent 4px 9px); }
   .ribbon-node:last-child::after { display: none; }
   .legend { flex-wrap: wrap; gap: 0.6rem 1.2rem; }
-  .checkin { flex-direction: column; }
+  .checkin-row { flex-direction: column; }
+  .checkin { flex: none; flex-direction: column; }
   .checkin input { border-right: 1px solid var(--rule); border-radius: 2px; }
   .checkin .btn-ribbon { justify-content: center; margin-top: 0.6rem; }
   .figures { grid-template-columns: 1fr 1fr; }

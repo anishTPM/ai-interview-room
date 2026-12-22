@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { useStats } from '../lib/useStats.js';
 import { Icon, Ribbon } from './Marks.jsx';
 import OwnerLinks from './OwnerLinks.jsx';
+import RequestCode from './RequestCode.jsx';
 import InterviewerPreview from './InterviewerPreview.jsx';
 
 const SAMPLE_JD = `Technical Program Manager, Payments Platform
@@ -312,22 +313,25 @@ export default function Landing({ cfg, onReady }) {
             </h1>
             <p className="italic hero-sub">Paste a job post, share your résumé, and talk to a live AI interviewer. Get a scored report when you finish.</p>
 
-            <form className="checkin" onSubmit={checkCode}>
-              <label className="sr-only" htmlFor="code">
-                Access code
-              </label>
-              <input id="code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Your access code" autoComplete="off" spellCheck="false" required />
-              <button className="btn-ribbon" disabled={busy || !code.trim()}>
-                {busy ? 'Checking…' : 'Start'}
-                <Icon name="arrow" />
-              </button>
-            </form>
+            <div className="checkin-row">
+              <form className="checkin" onSubmit={checkCode}>
+                <label className="sr-only" htmlFor="code">
+                  Access code
+                </label>
+                <input id="code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Your access code" autoComplete="off" spellCheck="false" required />
+                <button className="btn-ribbon" disabled={busy || !code.trim()}>
+                  {busy ? 'Checking…' : 'Start'}
+                  <Icon name="arrow" />
+                </button>
+              </form>
+              {cfg.owner?.linkedin && <RequestCode owner={cfg.owner} />}
+            </div>
             {err ? (
               <p className="error" role="alert" style={{ maxWidth: 560, marginTop: '0.9rem' }}>
                 {err}
               </p>
             ) : (
-              <p className="checkin-help">Ask {cfg.owner?.name || 'the site owner'} for a code. It sets how long your interview lasts. Use headphones and a mic.</p>
+              <p className="checkin-help">No code yet? Ask {cfg.owner?.name || 'the site owner'} for one. It sets how long your interview lasts. Use headphones and a mic.</p>
             )}
 
             <section className="sample" aria-label="How it works">
