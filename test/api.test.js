@@ -261,3 +261,12 @@ test('the interviewer is named on the ready step; the trial and Anam lookups are
   assert.equal(noKeys.status, 400);
   assert.match(noKeys.body.error, /Add an Anam key first/);
 });
+
+test('the running version is reported, and it matches package.json and the newest changelog entry', async () => {
+  const root = new URL('../', import.meta.url);
+  const { version } = JSON.parse(fs.readFileSync(new URL('package.json', root), 'utf8'));
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal((await call('GET', '/api/config')).body.version, version);
+  const newest = fs.readFileSync(new URL('CHANGELOG.md', root), 'utf8').match(/^## (\S+)/m);
+  assert.equal(newest?.[1], version, 'add a changelog entry when the version changes');
+});

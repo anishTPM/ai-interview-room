@@ -1,6 +1,6 @@
 {
   "name": "ai-interview-room",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Practice job interviews with a live AI interviewer and avatar, built on Agora Conversational AI Engine",

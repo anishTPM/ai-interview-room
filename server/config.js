@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import fs from 'node:fs';
 import { safeLinkedinUrl } from './ownerLinks.js';
 import { hasKeys as hasAnamKeys } from './anamKeys.js';
 
@@ -26,6 +27,8 @@ function withCalmPace(vendor, params) {
 }
 
 export const config = {
+  // The release this server runs; package.json is the one place it is set.
+  version: String(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version),
   port: num('API_PORT', 3001),
   // Optional credit shown on the page, e.g. OWNER_NAME=Anish OWNER_URL=https://anish3d.com
   // OWNER_LINKEDIN=https://www.linkedin.com/in/your-profile

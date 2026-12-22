@@ -5,6 +5,7 @@
 !/.dockerignore
 !/.env.example
 !/README.md
+!/CHANGELOG.md
 !/INSTALL.md
 !/RECIPE.md
 !/LICENSE
