@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { goTo, load, save } from '../lib/persist.js';
 import { api } from '../lib/api.js';
 import { useStats } from '../lib/useStats.js';
-import { Icon, Ribbon } from './Marks.jsx';
+import { Icon } from './Marks.jsx';
+import RibbonStory from './RibbonStory.jsx';
 import OwnerLinks from './OwnerLinks.jsx';
 import RequestCode from './RequestCode.jsx';
 import InterviewerPreview from './InterviewerPreview.jsx';
@@ -339,7 +340,7 @@ export default function Landing({ cfg, onReady }) {
 
             <section className="sample" aria-label="How it works">
               <div className="sample-tab">How it works</div>
-              <Ribbon nodes={SAMPLE_RIBBON} />
+              <RibbonStory nodes={SAMPLE_RIBBON} />
               <div className="legend">
                 <span>
                   <i /> Always

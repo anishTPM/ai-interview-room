@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a fix raises the last number, a new feature the middle one, and a breaking change the first. The version is set in `package.json` and shown in the page's footer and in `/api/config`.
 
+## 1.2.0 (2026-12-23)
+
+- **How it works, in motion:** on the home page one red ribbon underlines a line in the job post, circles the résumé fact, asks the question, carries the answer, goes flat when something is missing, and closes into the score. It plays once when seen. Each step is a button that plays from there, and visitors who prefer reduced motion get still pictures.
+
 ## 1.1.0 (2026-12-22)
 
 - **Request code button:** beside the access code box, it opens a LinkedIn message to the site owner and copies a ready-written request to paste. Shown only when `OWNER_LINKEDIN` is set.
