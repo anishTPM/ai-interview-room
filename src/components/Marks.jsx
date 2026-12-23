@@ -1,5 +1,5 @@
-// The world's drawn marks: icons, the provenance ribbon, and ink stamps.
-import { useEffect, useId, useRef, useState } from 'react';
+// The world's drawn marks: icons and ink stamps.
+import { useId } from 'react';
 
 const PATHS = {
   arrow: 'M4 12h15M13 6l6 6-6 6',
@@ -20,85 +20,6 @@ export function Icon({ name, className = 'icon', title = undefined }) {
       {title && <title>{title}</title>}
       <path d={PATHS[name]} />
     </svg>
-  );
-}
-
-/**
- * Horizontal provenance ribbon. nodes: [{ k, t, d, state: 'known' | 'inferred' | 'pending' }]
- * The segment leading INTO a node takes that node's state: solid red when known, grey hairline otherwise.
- * It draws itself left to right when it enters the viewport (the world's one motion).
- */
-export function Ribbon({ nodes, height = 104 }) {
-  const ref = useRef(null);
-  const [inView, setInView] = useState(false);
-  const [W, setW] = useState(1000);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setInView(true), { threshold: 0.3 });
-    io.observe(el);
-    // Draw at the real width so the node rings stay round.
-    const ro = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width))));
-    ro.observe(el);
-    return () => {
-      io.disconnect();
-      ro.disconnect();
-    };
-  }, []);
-
-  const n = nodes.length;
-  // Each node sits over the left edge of its grid column, so the label reads from the ring.
-  const col = W / n;
-  const xs = nodes.map((_, i) => i * col + 9);
-  const mid = height / 2 + 6;
-  const top = 18;
-  const seg = (i) => {
-    const x0 = xs[i - 1];
-    const x1 = xs[i];
-    const dx = (x1 - x0) / 3;
-    const bow = i % 2 ? 34 : -26;
-    return `M${x0},${top} C${x0 + 4},${mid + 12} ${x0 + dx},${mid + bow} ${(x0 + x1) / 2},${mid} S${x1 - 4},${mid + 12} ${x1},${top}`;
-  };
-
-  return (
-    <div ref={ref} className={`ribbon ${inView ? 'in' : ''}`}>
-      <svg viewBox={`0 0 ${W} ${height}`} style={{ height }} aria-hidden="true">
-        <g className="draw">
-          {nodes.slice(1).map((node, j) => {
-            const i = j + 1;
-            const known = node.state === 'known';
-            return known ? (
-              <g key={i}>
-                {/* silk: a body, a shadowed underside and one thin sheen */}
-                <path d={seg(i)} fill="none" stroke="var(--ribbon-deep)" strokeWidth="7" strokeLinecap="round" transform="translate(0 1.5)" opacity="0.55" />
-                <path d={seg(i)} fill="none" stroke="var(--ribbon)" strokeWidth="6" strokeLinecap="round" />
-                <path d={seg(i)} fill="none" stroke="#f4d6cc" strokeWidth="1" strokeLinecap="round" opacity="0.45" transform="translate(0 -1.4)" />
-              </g>
-            ) : (
-              <path key={i} d={seg(i)} fill="none" stroke="var(--gap)" strokeWidth="2" strokeDasharray="6 7" strokeLinecap="round" />
-            );
-          })}
-        </g>
-        {xs.map((x, i) => {
-          const known = nodes[i].state === 'known';
-          return (
-            <g key={i}>
-              <circle cx={x} cy={top} r="7" fill="var(--paper)" stroke={known ? 'var(--ribbon)' : 'var(--gap)'} strokeWidth="2" strokeDasharray={known ? undefined : '3 3'} vectorEffect="non-scaling-stroke" />
-              {known && <circle cx={x} cy={top} r="2.6" fill="var(--ribbon)" />}
-            </g>
-          );
-        })}
-      </svg>
-      <div className="ribbon-nodes" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>
-        {nodes.map((node, i) => (
-          <div key={i} className={`ribbon-node ${node.state}`}>
-            <div className="k">{node.k}</div>
-            <div className="t">{node.t}</div>
-            {node.d && <div className="d">{node.d}</div>}
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 

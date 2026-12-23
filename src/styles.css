@@ -114,17 +114,48 @@ h3 { font-size: 0.85rem; margin: 0 0 0.75rem; }
 .stamp .num { font-family: var(--display); }
 .stamp.red { color: var(--ribbon); }
 
-/* ---------- ribbon ---------- */
-.ribbon { width: 100%; position: relative; }
-.ribbon svg { display: block; width: 100%; overflow: visible; }
-.ribbon .draw { clip-path: inset(0 100% 0 0); transition: clip-path 1.6s var(--ease); }
-.ribbon.in .draw { clip-path: inset(0 0 0 0); }
-.ribbon-nodes { display: grid; gap: 1rem; margin-top: 0.6rem; }
+/* ---------- ribbon story (landing) ---------- */
+.ribbon-story { position: relative; }
+.ribbon-stage { height: 440px; overflow: clip; }
+.ribbon-stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.rs-page { fill: var(--paper-3); stroke: var(--rule); }
+.rs-shade { fill: var(--ink); opacity: 0.1; }
+.ribbon-stage text { font-family: var(--label); fill: var(--ink); }
+.ribbon-stage .rs-label { font-size: 13px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; fill: var(--gap-ink); }
+.ribbon-stage .rs-title { font-family: var(--display); font-size: 25px; }
+.ribbon-stage .rs-line { font-size: 18px; font-weight: 500; }
+.ribbon-stage .rs-line.key { font-weight: 700; }
+.rs-tag { fill: var(--ribbon); }
+.ribbon-stage .rs-tag-text { font-size: 15px; font-weight: 700; fill: var(--paper-3); text-anchor: middle; }
+.ribbon-stage .rs-question { font-family: var(--display); font-size: 28px; text-anchor: middle; }
+.ribbon-stage .rs-tip { font-size: 19px; font-weight: 500; text-anchor: middle; }
+.rs-part rect { fill: var(--paper-3); stroke: var(--rule); }
+.ribbon-stage .rs-part text { font-size: 16px; font-weight: 600; text-anchor: middle; fill: var(--gap-ink); }
+.rs-part.missing rect { stroke: var(--ribbon); stroke-width: 2; stroke-dasharray: 5 5; }
+.rs-part.heard rect { fill: var(--ink); stroke: var(--ink); }
+.ribbon-stage .rs-part.heard text { fill: var(--paper-3); }
+.ribbon-stage .rs-score { font-family: var(--display); font-size: 92px; text-anchor: middle; }
+.ribbon-stage .rs-out-of { font-size: 18px; font-weight: 600; text-anchor: middle; fill: var(--gap-ink); }
+.rs-track { fill: none; stroke: var(--gap); stroke-width: 2; stroke-dasharray: 6 7; }
+.rs-trace { fill: none; stroke: var(--ribbon); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; }
+.rs-under, .rs-body, .rs-sheen { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.rs-under { stroke: var(--ribbon-deep); stroke-width: 7; opacity: 0.55; transform: translateY(1.5px); }
+.rs-body { stroke: var(--ribbon); stroke-width: 6; }
+.rs-sheen { stroke: #f4d6cc; stroke-width: 1; opacity: 0.45; transform: translateY(-1.4px); }
+.rs-dot { fill: var(--ribbon); }
+.ribbon-toggle { position: absolute; right: -0.6rem; top: -0.9rem; min-width: 44px; min-height: 44px; padding: 0 0.6rem; }
+.ribbon-nodes { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0 0; padding: 0; }
+.ribbon-node button { display: flex; flex-direction: column; justify-content: flex-start; width: 100%; height: 100%; padding: 0.8rem 0 0; border: 0; border-top: 2px solid var(--rule-soft); background: none; text-align: left; }
+.ribbon-node.known button { border-top-color: var(--ribbon); }
+.ribbon-node.inferred button { border-top-style: dashed; }
+.ribbon-node.pending button { border-top-style: dotted; }
+.ribbon-node button:hover { border-top-color: var(--ink); }
+.ribbon-node.now button { border-top-color: var(--ribbon); border-top-width: 5px; padding-top: calc(0.8rem - 3px); }
 .ribbon-node .k { font-family: var(--label); font-size: 0.72rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--ribbon); }
 .ribbon-node.inferred .k, .ribbon-node.pending .k { color: var(--gap-ink); }
 .ribbon-node .t { font-family: var(--label); font-size: 1.02rem; margin: 0.15rem 0 0.2rem; color: var(--ink); }
 .ribbon-node.pending .t { color: var(--taupe); }
-.ribbon-node .d { font-size: 0.92rem; color: var(--ink-2); line-height: 1.45; }
+.ribbon-node .d { font-family: var(--text); font-size: 0.92rem; color: var(--ink-2); line-height: 1.45; }
 .legend { display: flex; gap: 1.6rem; align-items: center; margin-top: 1rem; }
 .legend span { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--label); font-size: 0.7rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--taupe); }
 .legend i { width: 34px; height: 0; border-top: 3px solid var(--ribbon); }
@@ -464,14 +495,9 @@ div.credit p { margin: 0; }
 @media (max-width: 560px) {
   .sample { padding: 1.4rem 1.2rem 1rem; }
   .sample-tab { position: static; writing-mode: horizontal-tb; transform: none; width: auto; height: auto; display: inline-flex; padding: 0.35rem 1.4rem 0.35rem 0.7rem; margin-bottom: 1.2rem; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); }
-  .ribbon svg { display: none; }
-  .ribbon-nodes { grid-template-columns: 1fr !important; gap: 0; margin: 0; }
-  .ribbon-node { position: relative; padding: 0 0 1.3rem 2.1rem; }
-  .ribbon-node::before { content: ''; position: absolute; left: 0; top: 1px; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--ribbon); background: radial-gradient(circle, var(--ribbon) 0 2.5px, var(--paper) 3px); z-index: 1; }
-  .ribbon-node::after { content: ''; position: absolute; left: 6.5px; top: 17px; bottom: 0; width: 3px; background: var(--ribbon); }
-  .ribbon-node.inferred::before, .ribbon-node.pending::before { border: 1.5px dashed var(--gap); background: var(--paper); }
-  .ribbon-node.known:has(+ .inferred)::after, .ribbon-node.inferred::after { width: 1.5px; left: 7.5px; background: repeating-linear-gradient(180deg, var(--gap) 0 4px, transparent 4px 9px); }
-  .ribbon-node:last-child::after { display: none; }
+  .ribbon-stage { height: auto; aspect-ratio: 1; }
+  .ribbon-toggle { top: -3.6rem; }
+  .ribbon-nodes { grid-template-columns: 1fr; gap: 0.9rem; }
   .legend { flex-wrap: wrap; gap: 0.6rem 1.2rem; }
   .checkin-row { flex-direction: column; }
   .checkin { flex: none; flex-direction: column; }
@@ -481,7 +507,7 @@ div.credit p { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  .ribbon .draw { clip-path: none; }
+  .ribbon-toggle { display: none; } /* the steps show still pictures instead */
 }
 .sr-only, .sr-file { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
